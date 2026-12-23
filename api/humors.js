@@ -1,19 +1,21 @@
 import crypto from 'node:crypto';
 import { createAgentSyncIssue, readData, writeData } from '../lib/store.js';
 
-function inferDraftProfile(prompt) {
+function inferDraftProfile(prompt, langMode = 'en') {
   const lower = prompt.toLowerCase();
   const platforms = [];
   if (lower.includes('facebook') || lower.includes('fb')) platforms.push('facebook');
   if (lower.includes('tiktok')) platforms.push('tiktok');
   if (lower.includes('twitter') || /\bx\b/.test(lower)) platforms.push('x');
   if (lower.includes('reddit')) platforms.push('reddit');
-  if (lower.includes('old') || lower.includes('vine') || /20(0\d|1\d)/.test(lower)) platforms.push('old_archive');
-  if (lower.includes('video') || lower.includes('clip') || lower.includes('youtube')) platforms.push('video');
-  if (!platforms.length) platforms.push('reddit', 'facebook', 'tiktok', 'x', 'old_archive');
+  if (lower.includes('old') || lower.includes('classic') || lower.includes('vine') || /20(0\d|1\d)/.test(lower)) platforms.push('old_archive');
+  if (langMode === 'ph' || lower.includes('video') || lower.includes('clip') || lower.includes('youtube')) platforms.push('video');
+  if (!platforms.length) {
+    platforms.push(...(langMode === 'ph' ? ['video', 'tiktok', 'facebook'] : ['reddit', 'facebook', 'tiktok', 'x', 'old_archive']));
+  }
 
-  const era = /old|classic|vintage|retro|vine|200\d|201[0-8]/.test(lower) ? 'classic' : 'any';
-  const stopWords = new Set(['find', 'search', 'meme', 'memes', 'humor', 'that', 'with', 'from', 'like', 'about', 'where', 'this', 'more', 'please', 'want', 'add', 'on', 'the', 'and', 'for']);
+  const era = /old|classic|vintage|retro|vine|throwback|200\d|201[0-8]/.test(lower) ? 'classic' : 'any';
+  const stopWords = new Set(['find', 'search', 'meme', 'memes', 'humor', 'that', 'with', 'from', 'like', 'about', 'where', 'this', 'more', 'please', 'want', 'add', 'on', 'the', 'and', 'for', 'only', 'vids', 'videos']);
   const tokens = prompt
     .replace(/[^\w\s-]/g, ' ')
     .split(/\s+/)
@@ -22,18 +24,22 @@ function inferDraftProfile(prompt) {
 
   const slug = tokens.slice(0, 3).join('_').toLowerCase() || `custom_${crypto.randomBytes(3).toString('hex')}`;
   return {
-    id: `${slug}_${Date.now().toString(36).slice(-4)}`,
+    id: `${langMode}_${slug}_${Date.now().toString(36).slice(-4)}`,
+    langMode,
     name: prompt.slice(0, 48) + (prompt.length > 48 ? '...' : ''),
     description: prompt,
     keywords: [tokens.slice(0, 5).join(' ') || prompt.slice(0, 40)],
-    platforms,
-    subreddits: ['comedyheaven', 'rareinsults', 'cursedcomments', 'shitposting'],
+    platforms: [...new Set(platforms)],
+    subreddits: langMode === 'ph' ? [] : ['comedyheaven', 'rareinsults', 'cursedcomments', 'shitposting'],
     era,
-    defaultRevealMode: platforms.includes('video') ? 'video_clip' : 'crop_reveal',
-    defaultLines: [
-      { speaker: 'op', preset: 'narrator_deadpan', text: 'Setup line...' },
-      { speaker: 'reply', preset: 'squeaky_kid', text: 'Punchline reply...' },
-    ],
+    defaultRevealMode: langMode === 'ph' || platforms.includes('video') ? 'video_clip' : 'crop_reveal',
+    defaultLines:
+      langMode === 'ph'
+        ? [{ speaker: 'clip_note', preset: 'narrator_deadpan', text: 'Cut highlight / Tagalog caption...' }]
+        : [
+            { speaker: 'op', preset: 'narrator_deadpan', text: 'Setup line...' },
+            { speaker: 'reply', preset: 'squeaky_kid', text: 'Punchline reply...' },
+          ],
     source: 'user_request_draft',
   };
 }
@@ -45,6 +51,7 @@ export default async function handler(req, res) {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
     const action = body.action || 'request';
+    const langMode = body.langMode === 'ph' ? 'ph' : 'en';
 
     let [humors, requests] = await Promise.all([
       readData('humors', []),
@@ -55,14 +62,15 @@ export default async function handler(req, res) {
       const prompt = String(body.prompt || '').trim();
       if (!prompt) return res.status(400).json({ error: 'Prompt is required' });
 
-      const draft = body.applyDraft !== false ? inferDraftProfile(prompt) : null;
+      const draft = body.applyDraft !== false ? inferDraftProfile(prompt, langMode) : null;
       if (draft) {
         humors = [draft, ...humors];
-        await writeData('humors', humors, `feat(humors): add live draft profile ${draft.id}`);
+        await writeData('humors', humors, `feat(humors:${langMode}): add live draft profile ${draft.id}`);
       }
 
       const reqObj = {
         id: `req_${Date.now().toString(36)}`,
+        langMode,
         prompt,
         draftHumorId: draft?.id || null,
         status: 'pending_agent_update',
@@ -71,7 +79,7 @@ export default async function handler(req, res) {
       };
       reqObj.issueUrl = await createAgentSyncIssue(reqObj);
       requests = [reqObj, ...requests];
-      await writeData('humor-requests', requests, `feat(humor-request): ${prompt.slice(0, 50)}`);
+      await writeData('humor-requests', requests, `feat(humor-request:${langMode}): ${prompt.slice(0, 50)}`);
 
       return res.status(200).json({ ok: true, request: reqObj, draftHumor: draft, humors, requests });
     }

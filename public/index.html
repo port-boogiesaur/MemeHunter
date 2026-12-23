@@ -3,57 +3,89 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MemeHunter — Multi-Platform Search &amp; Approval</title>
+  <title>MemeHunter Studio — EN &amp; Pinoy Video Curation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand-row">
-        <div class="brand">MEME<span>HUNTER</span></div>
+      <div class="brand-group">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          MEME<span class="brand-accent">HUNTER</span>
+        </div>
+        <div class="mode-switch" role="group" aria-label="Humor Universe">
+          <button type="button" class="mode-btn active" id="modeEnBtn" data-mode="en">
+            <span>🇺🇸</span> EN Memes
+          </button>
+          <button type="button" class="mode-btn" id="modePhBtn" data-mode="ph">
+            <span>🇵🇭</span> PH Pinoy Vids
+          </button>
+        </div>
         <span id="storageBadge" class="badge">Connecting...</span>
       </div>
+
       <nav class="tabs">
         <button class="tab active" data-tab="queue" id="tabQueue">Review Queue (0)</button>
         <button class="tab" data-tab="approved" id="tabApproved">Approved Pack (0)</button>
-        <button class="tab" data-tab="humors" id="tabHumors">Humor Brain &amp; Agent Sync</button>
+        <button class="tab" data-tab="humors" id="tabHumors">Humor Brain</button>
       </nav>
     </div>
   </header>
 
-  <section class="search-bar">
-    <div class="search-row">
-      <input id="queryInput" type="text" placeholder="Search anything (e.g. 'how fast parking ticket', '2014 vine', 'cursed dog')..." />
-      <select id="humorSelect">
-        <option value="">All Humors / Free Query</option>
-      </select>
-      <select id="eraSelect">
-        <option value="any">Any Era</option>
-        <option value="classic">Old / Classic (2005–2018)</option>
-        <option value="recent">Fresh / Recent</option>
-      </select>
-      <select id="mediaModeSelect">
-        <option value="images_then_video">Images → Video Fallback</option>
-        <option value="images_only">Images Only</option>
-        <option value="videos_only">Videos Only (Clip Mode)</option>
-      </select>
-      <button id="huntBtn" class="btn btn-primary">Hunt Memes</button>
+  <section class="hero-console">
+    <div class="console-card">
+      <div class="mode-banner" id="modeBanner">
+        <span id="modeBannerTitle">Caldruki EN Brainrot Mode</span>
+        <span class="banner-sub" id="modeBannerSub">Images + Video fallback across Reddit, Facebook, TikTok, X &amp; Classic Archives</span>
+      </div>
+
+      <div class="search-grid">
+        <div class="input-wrap">
+          <input id="queryInput" type="text" placeholder="Search memes or vibes (e.g. 'how fast parking ticket', '2014 vine', 'cursed dog')..." />
+        </div>
+        <select id="humorSelect">
+          <option value="">All Humors / Free Query</option>
+        </select>
+        <select id="eraSelect">
+          <option value="any">Any Era</option>
+          <option value="classic">Old / Classic (2005–2018)</option>
+          <option value="recent">Fresh / Recent</option>
+        </select>
+        <select id="mediaModeSelect">
+          <option value="images_then_video">Images → Video Fallback</option>
+          <option value="images_only">Images Only</option>
+          <option value="videos_only">Videos Only (Clip Mode)</option>
+        </select>
+        <button id="huntBtn" class="btn btn-primary">
+          <span id="huntBtnLabel">Hunt Memes</span>
+        </button>
+      </div>
+
+      <div class="platforms-row" id="platformChips">
+        <label class="chip active" data-p="reddit"><input type="checkbox" value="reddit" checked /> Reddit</label>
+        <label class="chip active" data-p="facebook"><input type="checkbox" value="facebook" checked /> Facebook</label>
+        <label class="chip active" data-p="tiktok"><input type="checkbox" value="tiktok" checked /> TikTok</label>
+        <label class="chip active" data-p="x"><input type="checkbox" value="x" checked /> X / Twitter</label>
+        <label class="chip active" data-p="old_archive"><input type="checkbox" value="old_archive" checked /> Old / Classic Archive</label>
+        <label class="chip" data-p="video"><input type="checkbox" value="video" /> YouTube / Video Clips</label>
+      </div>
+
+      <div id="statusBar" class="status-bar">Ready.</div>
     </div>
-    <div class="platforms-row" id="platformChips">
-      <label class="chip active"><input type="checkbox" value="reddit" checked /> Reddit</label>
-      <label class="chip active"><input type="checkbox" value="facebook" checked /> Facebook</label>
-      <label class="chip active"><input type="checkbox" value="tiktok" checked /> TikTok</label>
-      <label class="chip active"><input type="checkbox" value="x" checked /> X / Twitter</label>
-      <label class="chip active"><input type="checkbox" value="old_archive" checked /> Old / Classic Archive</label>
-      <label class="chip"><input type="checkbox" value="video" /> Force Include Video</label>
-    </div>
-    <div id="statusBar" class="status-bar">Ready.</div>
   </section>
 
   <main class="container">
     <div id="cloudWarn" class="alert hidden"></div>
     <div id="content"></div>
   </main>
+
+  <div id="toastContainer" class="toast-container"></div>
 
   <script type="module" src="/app.js"></script>
 </body>

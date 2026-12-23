@@ -1,6 +1,7 @@
 [
   {
     "id": "confidently_wrong",
+    "langMode": "en",
     "name": "Confidently Wrong",
     "description": "Zero reading comprehension or blatantly wrong logic spoken with total confidence (e.g., asking how fast on a parking ticket).",
     "keywords": ["how fast", "it's light btw", "when he's dead", "confidently incorrect", "did not read"],
@@ -15,6 +16,7 @@
   },
   {
     "id": "deadpan_literal",
+    "langMode": "en",
     "name": "Deadpan Literalism",
     "description": "Hyper-literal replies or absurdly calm over-explanations of obvious jokes.",
     "keywords": ["literally", "technically the truth", "a different one", "let me be clear"],
@@ -29,6 +31,7 @@
   },
   {
     "id": "bait_switch",
+    "langMode": "en",
     "name": "Bait & Switch / Fake Deep",
     "description": "Emotional or serious setup undercut by a shameless troll punchline.",
     "keywords": ["plot twist", "just kidding", "two sentence horror", "rest in peace", "had us in the first half"],
@@ -43,6 +46,7 @@
   },
   {
     "id": "cursed_visual",
+    "langMode": "en",
     "name": "Cursed Visual Contrast",
     "description": "Normal caption paired with unsettling, uncanny, or bizarre imagery.",
     "keywords": ["cursed image", "uncanny", "blursed", "facebook marketplace weird", "weird creature"],
@@ -56,6 +60,7 @@
   },
   {
     "id": "surreal_non_sequitur",
+    "langMode": "en",
     "name": "Surreal Brainrot & Non-Sequiturs",
     "description": "Random unhinged replies, classic Vine energy, or bizarre oversharing.",
     "keywords": ["the leg eater", "brainrot", "unhinged comment", "out of context", "vine energy"],
@@ -66,6 +71,76 @@
     "defaultLines": [
       { "speaker": "op", "preset": "narrator_deadpan", "text": "Post..." },
       { "speaker": "unhinged", "preset": "unhinged_scream", "text": "Unhinged reply!" }
+    ]
+  },
+  {
+    "id": "pinoy_dogshow",
+    "langMode": "ph",
+    "name": "Pinoy Dogshow & Barkada Banter",
+    "description": "Unfiltered Pinoy dogshow, barkada roasting, and Filipino mentality core try-not-to-laugh clips.",
+    "keywords": ["pinoy dogshow funny viral", "filipino mentality core try not to laugh", "pinoy bardagulan meme clip"],
+    "platforms": ["video", "tiktok", "facebook"],
+    "subreddits": [],
+    "era": "any",
+    "defaultRevealMode": "video_clip",
+    "defaultLines": [
+      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Cut the funniest 5-12s reaction / punchline." }
+    ]
+  },
+  {
+    "id": "pinoy_kanto_chaos",
+    "langMode": "ph",
+    "name": "Kanto & Street Out-of-Context",
+    "description": "Random barangay/street Pinoy chaos, sudden plot twists, and unexpected Filipino moments.",
+    "keywords": ["pinoy funny viral moments", "pinoy core meme video", "filipino street funny clip"],
+    "platforms": ["video", "tiktok", "facebook"],
+    "subreddits": [],
+    "era": "any",
+    "defaultRevealMode": "video_clip",
+    "defaultLines": [
+      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Clip note or Tagalog caption hook..." }
+    ]
+  },
+  {
+    "id": "pinoy_conyo_skit",
+    "langMode": "ph",
+    "name": "Conyo, Hugot & Parody Skits",
+    "description": "OA Pinoy teleserye parodies, conyo Taglish skits, and viral Tagalog dubs.",
+    "keywords": ["pinoy funny skit parody", "conyo tagalog funny video", "pinoy hugot funny meme"],
+    "platforms": ["video", "tiktok", "facebook"],
+    "subreddits": [],
+    "era": "any",
+    "defaultRevealMode": "video_clip",
+    "defaultLines": [
+      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Punchline timing / subtitle note..." }
+    ]
+  },
+  {
+    "id": "pinoy_classic_throwback",
+    "langMode": "ph",
+    "name": "Classic Old Pinoy Viral (2010-2020)",
+    "description": "Old-school Filipino viral videos, classic Pinoy memes, and nostalgic Tagalog funny clips.",
+    "keywords": ["classic pinoy funny viral video throwback", "pinoy memes funny videos", "old pinoy viral clip"],
+    "platforms": ["video", "old_archive", "facebook"],
+    "subreddits": [],
+    "era": "classic",
+    "defaultRevealMode": "video_clip",
+    "defaultLines": [
+      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Throwback highlight cut..." }
+    ]
+  },
+  {
+    "id": "pinoy_gaming_trashtalk",
+    "langMode": "ph",
+    "name": "Pinoy Comshop & Gaming Rage",
+    "description": "Comshop trashtalk, MLBB / Valorant Pinoy funny voice comms, and Filipino streamer rage.",
+    "keywords": ["pinoy gaming funny moments tagalog", "comshop trashtalk funny pinoy", "pinoy streamer funny clip"],
+    "platforms": ["video", "tiktok", "facebook"],
+    "subreddits": [],
+    "era": "any",
+    "defaultRevealMode": "video_clip",
+    "defaultLines": [
+      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Peak rage / funny coms cut..." }
     ]
   }
 ]

@@ -7,6 +7,8 @@ export default async function handler(req, res) {
   }
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    const langMode = body.langMode === 'ph' ? 'ph' : 'en';
+
     const [humors, queue, decisions] = await Promise.all([
       readData('humors', []),
       readData('candidates', []),
@@ -14,9 +16,14 @@ export default async function handler(req, res) {
     ]);
 
     const humor = body.humorId ? humors.find((h) => h.id === body.humorId) || null : null;
+    const defaultPlatforms =
+      langMode === 'ph'
+        ? ['video', 'tiktok', 'facebook', 'old_archive']
+        : ['reddit', 'facebook', 'tiktok', 'x', 'old_archive'];
+
     const platforms = Array.isArray(body.platforms) && body.platforms.length
       ? body.platforms
-      : humor?.platforms || ['reddit', 'facebook', 'tiktok', 'x', 'old_archive'];
+      : humor?.platforms || defaultPlatforms;
 
     const excludeIds = new Set([
       ...queue.map((x) => x.id),
@@ -26,19 +33,20 @@ export default async function handler(req, res) {
 
     const result = await huntMemes({
       query: body.query || '',
+      langMode,
       platforms,
       era: body.era || humor?.era || 'any',
-      mediaMode: body.mediaMode || 'images_then_video',
+      mediaMode: langMode === 'ph' ? 'videos_only' : body.mediaMode || 'images_then_video',
       humor,
       limit: Math.min(30, Math.max(4, Number(body.limit || 14))),
       excludeIds,
     });
 
-    const nextQueue = [...result.items, ...queue].slice(0, 150);
+    const nextQueue = [...result.items, ...queue].slice(0, 200);
     let persisted = true;
     let persistNote = '';
     try {
-      await writeData('candidates', nextQueue, `chore(hunt): add ${result.items.length} candidates`);
+      await writeData('candidates', nextQueue, `chore(hunt:${langMode}): add ${result.items.length} candidates`);
     } catch (e) {
       if (e.code === 'READONLY_CLOUD') {
         persisted = false;
@@ -49,6 +57,7 @@ export default async function handler(req, res) {
     }
 
     return res.status(200).json({
+      langMode,
       addedCount: result.items.length,
       imageCount: result.imageCount,
       videoCount: result.videoCount,
