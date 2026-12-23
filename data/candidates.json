@@ -1,34 +1,5 @@
 [
   {
-    "id": "bi_aecfdf4035",
-    "platform": "tiktok",
-    "subsource": "web:tiktok",
-    "mediaType": "image",
-    "title": "Condomínio Residencial More | ALPHAVILLE - SP",
-    "mediaUrl": "https://www.casasalphaville.com.br/wp-content/uploads/2022/07/1691751088logo-tiktok-png-1024x1024.png",
-    "thumbUrl": "https://www.casasalphaville.com.br/wp-content/uploads/2022/07/1691751088logo-tiktok-png-1024x1024.png",
-    "sourceUrl": "https://www.casasalphaville.com.br/wp-content/uploads/2022/07/1691751088logo-tiktok-png-1024x1024.png",
-    "score": 100,
-    "era": "any",
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "Condomínio Residencial More | ALPHAVILLE - SP"
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:15:32.037Z"
-  },
-  {
     "id": "bi_e0e404ec00",
     "platform": "x",
     "subsource": "web:x",
