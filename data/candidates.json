@@ -693,39 +693,6 @@
     "fetchedAt": "2026-12-23T06:44:12.704Z"
   },
   {
-    "id": "yt_68672ecc06",
-    "platform": "youtube",
-    "subsource": "YouTube (9:03)",
-    "mediaType": "video",
-    "videoProvider": "youtube",
-    "youtubeId": "fj4HD7LkiF8",
-    "title": "LAUGH TRIP Pinoy Kalokohan & TikTok Memes Compilation",
-    "mediaUrl": "https://www.youtube.com/watch?v=fj4HD7LkiF8",
-    "thumbUrl": "https://i.ytimg.com/vi/fj4HD7LkiF8/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDAmpyT1jK-rSPSix8k8kAZzuo8og",
-    "sourceUrl": "https://www.youtube.com/watch?v=fj4HD7LkiF8",
-    "score": 900,
-    "era": "any",
-    "durationSec": 543,
-    "clipStart": 0,
-    "clipEnd": 12,
-    "langMode": "ph",
-    "phLang": "tagalog",
-    "editStyle": "pinoy_vid_cut",
-    "archetype": "pinoy_kanto_random",
-    "revealMode": "video_clip",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "userComment": "",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "LAUGH TRIP Pinoy Kalokohan & TikTok Memes Compilation"
-      }
-    ],
-    "fetchedAt": "2026-12-23T06:44:12.704Z"
-  },
-  {
     "id": "tt_9de3ec1020",
     "platform": "tiktok",
     "subsource": "TikTok Raw Clip",
