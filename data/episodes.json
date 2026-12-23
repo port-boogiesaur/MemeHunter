@@ -1,7 +1,20 @@
 {
   "en": {
-    "hasStartedOnce": false,
-    "activeEpisode": null,
+    "hasStartedOnce": true,
+    "activeEpisode": {
+      "id": "ep_en_1",
+      "number": 1,
+      "langMode": "en",
+      "summary": "Out of Context Memes & Context: triple date + 10 More",
+      "customSummary": false,
+      "name": "Episode 1 - Out of Context Memes & Context: triple date + 10 More",
+      "saved": false,
+      "dirty": true,
+      "itemCount": 12,
+      "spliceCount": 12,
+      "createdAt": "2026-12-23T07:27:52.844Z",
+      "updatedAt": "2026-12-23T07:27:52.844Z"
+    },
     "savedEpisodes": []
   },
   "ph": {
