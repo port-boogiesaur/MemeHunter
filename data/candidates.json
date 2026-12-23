@@ -48,30 +48,6 @@
     "fetchedAt": "2026-12-23T04:22:23.026Z"
   },
   {
-    "id": "rd_d4d5a76da1",
-    "platform": "x",
-    "subsource": "r/BlackPeopleTwitter",
-    "mediaType": "image",
-    "title": "Babysitting sounds masculine",
-    "mediaUrl": "https://i.redd.it/ujyhs81pts7i1.png",
-    "thumbUrl": "https://i.redd.it/ujyhs81pts7i1.png",
-    "sourceUrl": "https://redd.it/1ylt53b",
-    "score": 10920,
-    "era": "recent",
-    "archetype": "cursed_visual",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "Babysitting sounds masculine"
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:22:23.026Z"
-  },
-  {
     "id": "rd_071e5f5e12",
     "platform": "reddit",
     "subsource": "r/insanepeoplefacebook",
