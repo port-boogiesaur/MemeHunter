@@ -1,34 +1,5 @@
 [
   {
-    "id": "rd_464b10a1e3",
-    "platform": "x",
-    "subsource": "r/NonPoliticalTwitter",
-    "mediaType": "image",
-    "title": "Trying to keep this place NON-political",
-    "mediaUrl": "https://i.redd.it/nb7p3x29in2g1.png",
-    "thumbUrl": "https://i.redd.it/nb7p3x29in2g1.png",
-    "sourceUrl": "https://redd.it/1p364is",
-    "score": 532,
-    "era": "recent",
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "Trying to keep this place NON-political"
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:16:45.785Z"
-  },
-  {
     "id": "bi_7a5b6bae2b",
     "platform": "old_archive",
     "subsource": "web:old_archive",
