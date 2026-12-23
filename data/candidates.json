@@ -1,5 +1,137 @@
 [
   {
+    "id": "yt_e9aeda0028",
+    "platform": "youtube",
+    "subsource": "YouTube",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "XcRTQepdAb0",
+    "title": "ipl live#ipl2026#ipllive#ipllivescores",
+    "mediaUrl": "https://www.youtube.com/watch?v=XcRTQepdAb0",
+    "thumbUrl": "https://i.ytimg.com/vi/XcRTQepdAb0/hqdefault.jpg",
+    "sourceUrl": "https://www.youtube.com/watch?v=XcRTQepdAb0",
+    "score": 800,
+    "era": "any",
+    "durationSec": 45,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "tagalog",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "ipl live#ipl2026#ipllive#ipllivescores"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:44:58.340Z"
+  },
+  {
+    "id": "tt_8501b65261",
+    "platform": "tiktok",
+    "subsource": "TikTok Raw Clip",
+    "mediaType": "video",
+    "videoProvider": "tiktok",
+    "tiktokId": "7714753904554102046",
+    "title": "Funny accent impressions is what I live for. #accentchallenge #funny #comedy #accents #fyp",
+    "mediaUrl": "https://www.tiktok.com/@no_filter_sarah/video/7714753904554102046",
+    "thumbUrl": "",
+    "sourceUrl": "https://www.tiktok.com/@no_filter_sarah/video/7714753904554102046",
+    "score": 1100,
+    "era": "any",
+    "durationSec": 30,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "tagalog",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Funny accent impressions is what I live for. #accentchallenge #funny #comedy #accents #fyp"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:44:58.341Z"
+  },
+  {
+    "id": "yt_6996b96871",
+    "platform": "youtube",
+    "subsource": "YouTube (2:02)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "mzk8KDDSal0",
+    "title": "Babae, kinaaliwan dahil sa kanyang \"Lutang-Moment\" | SONA",
+    "mediaUrl": "https://www.youtube.com/watch?v=mzk8KDDSal0",
+    "thumbUrl": "https://i.ytimg.com/vi/mzk8KDDSal0/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAp2BMcUOoRtYRVMtB_67RLKfe3lw",
+    "sourceUrl": "https://www.youtube.com/watch?v=mzk8KDDSal0",
+    "score": 1200,
+    "era": "any",
+    "durationSec": 122,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "tagalog",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Babae, kinaaliwan dahil sa kanyang \"Lutang-Moment\" | SONA"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:44:58.341Z"
+  },
+  {
+    "id": "yt_b2fd9b3e56",
+    "platform": "youtube",
+    "subsource": "YouTube (9:00)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "4AGDqpDqRys",
+    "title": "Pinoy funny videos 2022 Part 3: Lutang moments | Im Addicted to Best Memes Funny Videos 2022.",
+    "mediaUrl": "https://www.youtube.com/watch?v=4AGDqpDqRys",
+    "thumbUrl": "https://i.ytimg.com/vi/4AGDqpDqRys/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDDzOJPqr0kgvZ28NGS2-3shDZk1g",
+    "sourceUrl": "https://www.youtube.com/watch?v=4AGDqpDqRys",
+    "score": 900,
+    "era": "any",
+    "durationSec": 540,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "tagalog",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Pinoy funny videos 2022 Part 3: Lutang moments | Im Addicted to Best Memes Funny Videos 2022."
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:44:58.341Z"
+  },
+  {
     "id": "yt_9abdd6b42f",
     "platform": "youtube",
     "subsource": "YouTube",
