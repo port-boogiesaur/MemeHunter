@@ -23,15 +23,15 @@
       "id": "ep_ph_1",
       "number": 1,
       "langMode": "ph",
-      "summary": "Pinoy Compilation Draft",
+      "summary": "funniest pinoy kalokohan compilation",
       "customSummary": false,
-      "name": "Episode 1 - Pinoy Compilation Draft",
+      "name": "Episode 1 - funniest pinoy kalokohan compilation",
       "saved": false,
-      "dirty": false,
-      "itemCount": 0,
-      "spliceCount": 0,
+      "dirty": true,
+      "itemCount": 1,
+      "spliceCount": 1,
       "createdAt": "2026-12-23T07:26:04.614Z",
-      "updatedAt": "2026-12-23T07:26:04.614Z"
+      "updatedAt": "2026-12-23T07:50:06.987Z"
     },
     "savedEpisodes": []
   }

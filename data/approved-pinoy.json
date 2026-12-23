@@ -1,1 +1,47 @@
-[]
+[
+  {
+    "id": "yt_c8355e2a6e",
+    "platform": "youtube",
+    "subsource": "YouTube (11:05)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "6xdSPSnrvuU",
+    "title": "funniest pinoy kalokohan compilation",
+    "mediaUrl": "https://www.youtube.com/watch?v=6xdSPSnrvuU",
+    "thumbUrl": "https://i.ytimg.com/vi/6xdSPSnrvuU/hqdefault.jpg?sqp=-oaymwE2COADEI4CSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgBzgWAAtAFigIMCAAQARh_IBMoEzAP&rs=AOn4CLCs9hhz44QKYVnMl3AG_4BNLomMNg",
+    "sourceUrl": "https://www.youtube.com/watch?v=6xdSPSnrvuU",
+    "score": 900,
+    "era": "any",
+    "durationSec": 665,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "role": "main",
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "speaker_1",
+        "targetSplice": "all",
+        "preset": "narrator_deadpan",
+        "text": "funniest pinoy kalokohan compilation"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:16.516Z",
+    "approvedAt": "2026-12-23T07:50:06.986Z",
+    "status": "approved_for_edit"
+  }
+]
