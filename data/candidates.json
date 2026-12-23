@@ -1,34 +1,5 @@
 [
   {
-    "id": "bi_7a5b6bae2b",
-    "platform": "old_archive",
-    "subsource": "web:old_archive",
-    "mediaType": "image",
-    "title": "Christmas Tree Word Search Printable - Fun and Creative Coloring Pages ...",
-    "mediaUrl": "https://i.pinimg.com/originals/3c/a1/82/3ca182636dd2384d2f75a5bc0e12d07c.png",
-    "thumbUrl": "https://i.pinimg.com/originals/3c/a1/82/3ca182636dd2384d2f75a5bc0e12d07c.png",
-    "sourceUrl": "https://i.pinimg.com/originals/3c/a1/82/3ca182636dd2384d2f75a5bc0e12d07c.png",
-    "score": 100,
-    "era": "any",
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "Christmas Tree Word Search Printable - Fun and Creative Coloring Pages ..."
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:16:45.785Z"
-  },
-  {
     "id": "rd_67b4d8b401",
     "platform": "reddit",
     "subsource": "r/rareinsults",
