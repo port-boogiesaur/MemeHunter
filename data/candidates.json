@@ -1,34 +1,5 @@
 [
   {
-    "id": "rd_2429576a16",
-    "platform": "facebook",
-    "subsource": "r/terriblefacebookmemes",
-    "mediaType": "image",
-    "title": "Someone posted this unironically in a Star Trek group ....",
-    "mediaUrl": "https://i.redd.it/cuf8z6w2j2eh1.png",
-    "thumbUrl": "https://i.redd.it/cuf8z6w2j2eh1.png",
-    "sourceUrl": "https://redd.it/1v09yeq",
-    "score": 2004,
-    "era": "recent",
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "Someone posted this unironically in a Star Trek group ...."
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:16:45.785Z"
-  },
-  {
     "id": "rd_a39c0b52ff",
     "platform": "tiktok",
     "subsource": "r/texts",
