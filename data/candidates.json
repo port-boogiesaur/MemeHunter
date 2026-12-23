@@ -1,5 +1,251 @@
 [
   {
+    "id": "yt_194aa62549",
+    "platform": "youtube",
+    "subsource": "YouTube (7:33)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "qMvaBIhKrvc",
+    "title": "PINOY FUNNY TIKTOK COMPILATION | Maasim Ta Vines Tiktok Compilation | Pinoy Kalokohan 2021",
+    "mediaUrl": "https://www.youtube.com/watch?v=qMvaBIhKrvc",
+    "thumbUrl": "https://i.ytimg.com/vi/qMvaBIhKrvc/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLA1IDENRUgJ6UvPLwpZV4OnSYN8BQ",
+    "sourceUrl": "https://www.youtube.com/watch?v=qMvaBIhKrvc",
+    "score": 900,
+    "era": "any",
+    "durationSec": 453,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "PINOY FUNNY TIKTOK COMPILATION | Maasim Ta Vines Tiktok Compilation | Pinoy Kalokohan 2021"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:16.516Z"
+  },
+  {
+    "id": "tt_36e16109f5",
+    "platform": "tiktok",
+    "subsource": "TikTok Raw Clip",
+    "mediaType": "video",
+    "videoProvider": "tiktok",
+    "tiktokId": "7719844131870231828",
+    "title": "Pinoy Carbonara Recipe (Fettucine) — Easy Filipino-Style Carbonara",
+    "mediaUrl": "https://www.tiktok.com/@tukayocooking/video/7719844131870231828",
+    "thumbUrl": "",
+    "sourceUrl": "https://www.tiktok.com/@tukayocooking/video/7719844131870231828",
+    "score": 1100,
+    "era": "any",
+    "durationSec": 30,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Pinoy Carbonara Recipe (Fettucine) — Easy Filipino-Style Carbonara"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:16.516Z"
+  },
+  {
+    "id": "yt_c8355e2a6e",
+    "platform": "youtube",
+    "subsource": "YouTube (11:05)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "6xdSPSnrvuU",
+    "title": "funniest pinoy kalokohan compilation",
+    "mediaUrl": "https://www.youtube.com/watch?v=6xdSPSnrvuU",
+    "thumbUrl": "https://i.ytimg.com/vi/6xdSPSnrvuU/hqdefault.jpg?sqp=-oaymwE2COADEI4CSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgBzgWAAtAFigIMCAAQARh_IBMoEzAP&rs=AOn4CLCs9hhz44QKYVnMl3AG_4BNLomMNg",
+    "sourceUrl": "https://www.youtube.com/watch?v=6xdSPSnrvuU",
+    "score": 900,
+    "era": "any",
+    "durationSec": 665,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "funniest pinoy kalokohan compilation"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:16.516Z"
+  },
+  {
+    "id": "yt_fa297aedbc",
+    "platform": "youtube",
+    "subsource": "YouTube (12:55)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "EsnZPpSjAV0",
+    "title": "Filipino Mentality Videos - Pt. 38 (Try Not To Laugh) Pinoy Funny Core 🤣",
+    "mediaUrl": "https://www.youtube.com/watch?v=EsnZPpSjAV0",
+    "thumbUrl": "https://i.ytimg.com/vi/EsnZPpSjAV0/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDtSnaAPz0ASodi35b1j3tG3Jmxpg",
+    "sourceUrl": "https://www.youtube.com/watch?v=EsnZPpSjAV0",
+    "score": 900,
+    "era": "any",
+    "durationSec": 775,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Filipino Mentality Videos - Pt. 38 (Try Not To Laugh) Pinoy Funny Core 🤣"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:16.516Z"
+  },
+  {
+    "id": "yt_2f50ce410e",
+    "platform": "youtube",
+    "subsource": "YouTube (2:02)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "6Ruwjo0sZ8c",
+    "title": "Pinoy Kalokohan Moments Funny Compilation 2018",
+    "mediaUrl": "https://www.youtube.com/watch?v=6Ruwjo0sZ8c",
+    "thumbUrl": "https://i.ytimg.com/vi/6Ruwjo0sZ8c/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAD9AG7ZV71fjYIx0hHKFLRccJ44Q",
+    "sourceUrl": "https://www.youtube.com/watch?v=6Ruwjo0sZ8c",
+    "score": 1200,
+    "era": "any",
+    "durationSec": 122,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Pinoy Kalokohan Moments Funny Compilation 2018"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:16.516Z"
+  },
+  {
+    "id": "yt_4e9f2b2791",
+    "platform": "youtube",
+    "subsource": "YouTube (12:12)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "QqQSXg3VJ7c",
+    "title": "NA ENGKANTO SI MUGTOK! || Kwentong Kalokohan Pinoy Compilation",
+    "mediaUrl": "https://www.youtube.com/watch?v=QqQSXg3VJ7c",
+    "thumbUrl": "https://i.ytimg.com/vi/QqQSXg3VJ7c/hqdefault.jpg?sqp=-oaymwEcCOADEI4CSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLCg5UJYwO_BIAecLZmf9d4UHmQKWQ",
+    "sourceUrl": "https://www.youtube.com/watch?v=QqQSXg3VJ7c",
+    "score": 900,
+    "era": "any",
+    "durationSec": 732,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "NA ENGKANTO SI MUGTOK! || Kwentong Kalokohan Pinoy Compilation"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:16.516Z"
+  },
+  {
     "id": "yt_eda3417f9e",
     "platform": "youtube",
     "subsource": "YouTube (8:02)",
