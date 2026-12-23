@@ -10,15 +10,15 @@
       "id": "ep_ph_2",
       "number": 2,
       "langMode": "ph",
-      "summary": "Unsaved Ep2 Clip",
+      "summary": "Pinoy Compilation Draft",
       "customSummary": false,
-      "name": "Episode 2 - Unsaved Ep2 Clip",
+      "name": "Episode 2 - Pinoy Compilation Draft",
       "saved": false,
-      "dirty": true,
-      "itemCount": 1,
-      "spliceCount": 1,
-      "createdAt": "2026-12-23T07:25:59.417Z",
-      "updatedAt": "2026-12-23T07:26:02.231Z"
+      "dirty": false,
+      "itemCount": 0,
+      "spliceCount": 0,
+      "createdAt": "2026-12-23T07:26:04.614Z",
+      "updatedAt": "2026-12-23T07:26:04.614Z"
     },
     "savedEpisodes": [
       {
