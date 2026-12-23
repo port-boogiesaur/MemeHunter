@@ -1,0 +1,71 @@
+[
+  {
+    "id": "confidently_wrong",
+    "name": "Confidently Wrong",
+    "description": "Zero reading comprehension or blatantly wrong logic spoken with total confidence (e.g., asking how fast on a parking ticket).",
+    "keywords": ["how fast", "it's light btw", "when he's dead", "confidently incorrect", "did not read"],
+    "platforms": ["reddit", "tiktok", "x", "facebook"],
+    "subreddits": ["confidentlyincorrect", "facepalm", "clevercomebacks", "rareinsults"],
+    "era": "any",
+    "defaultRevealMode": "comment_chain",
+    "defaultLines": [
+      { "speaker": "op", "preset": "narrator_deadpan", "text": "Setup caption..." },
+      { "speaker": "reply", "preset": "squeaky_kid", "text": "Confidently wrong reply..." }
+    ]
+  },
+  {
+    "id": "deadpan_literal",
+    "name": "Deadpan Literalism",
+    "description": "Hyper-literal replies or absurdly calm over-explanations of obvious jokes.",
+    "keywords": ["literally", "technically the truth", "a different one", "let me be clear"],
+    "platforms": ["reddit", "x", "tiktok"],
+    "subreddits": ["technicallythetruth", "antimeme", "comedyheaven"],
+    "era": "any",
+    "defaultRevealMode": "comment_chain",
+    "defaultLines": [
+      { "speaker": "op", "preset": "narrator_deadpan", "text": "Setup..." },
+      { "speaker": "reply", "preset": "booming_chad", "text": "Deadpan literal answer..." }
+    ]
+  },
+  {
+    "id": "bait_switch",
+    "name": "Bait & Switch / Fake Deep",
+    "description": "Emotional or serious setup undercut by a shameless troll punchline.",
+    "keywords": ["plot twist", "just kidding", "two sentence horror", "rest in peace", "had us in the first half"],
+    "platforms": ["reddit", "x", "facebook", "old_archive"],
+    "subreddits": ["TwoSentenceHorror", "holup", "unexpected", "texts"],
+    "era": "any",
+    "defaultRevealMode": "text_reveal",
+    "defaultLines": [
+      { "speaker": "setup", "preset": "narrator_deadpan", "text": "Serious setup..." },
+      { "speaker": "twist", "preset": "creepy_whisper", "text": "Unhinged twist..." }
+    ]
+  },
+  {
+    "id": "cursed_visual",
+    "name": "Cursed Visual Contrast",
+    "description": "Normal caption paired with unsettling, uncanny, or bizarre imagery.",
+    "keywords": ["cursed image", "uncanny", "blursed", "facebook marketplace weird", "weird creature"],
+    "platforms": ["reddit", "facebook", "old_archive"],
+    "subreddits": ["comedyheaven", "shitposting", "blursedimages", "insanepeoplefacebook"],
+    "era": "any",
+    "defaultRevealMode": "crop_reveal",
+    "defaultLines": [
+      { "speaker": "setup", "preset": "narrator_deadpan", "text": "Normal-sounding caption..." }
+    ]
+  },
+  {
+    "id": "surreal_non_sequitur",
+    "name": "Surreal Brainrot & Non-Sequiturs",
+    "description": "Random unhinged replies, classic Vine energy, or bizarre oversharing.",
+    "keywords": ["the leg eater", "brainrot", "unhinged comment", "out of context", "vine energy"],
+    "platforms": ["reddit", "tiktok", "x", "facebook", "old_archive", "video"],
+    "subreddits": ["cursedcomments", "BrandNewSentence", "rareinsults", "NonPoliticalTwitter"],
+    "era": "any",
+    "defaultRevealMode": "cursed_cutaway",
+    "defaultLines": [
+      { "speaker": "op", "preset": "narrator_deadpan", "text": "Post..." },
+      { "speaker": "unhinged", "preset": "unhinged_scream", "text": "Unhinged reply!" }
+    ]
+  }
+]

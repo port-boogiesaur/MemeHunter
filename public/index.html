@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MemeHunter — Multi-Platform Search &amp; Approval</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-row">
+        <div class="brand">MEME<span>HUNTER</span></div>
+        <span id="storageBadge" class="badge">Connecting...</span>
+      </div>
+      <nav class="tabs">
+        <button class="tab active" data-tab="queue" id="tabQueue">Review Queue (0)</button>
+        <button class="tab" data-tab="approved" id="tabApproved">Approved Pack (0)</button>
+        <button class="tab" data-tab="humors" id="tabHumors">Humor Brain &amp; Agent Sync</button>
+      </nav>
+    </div>
+  </header>
+
+  <section class="search-bar">
+    <div class="search-row">
+      <input id="queryInput" type="text" placeholder="Search anything (e.g. 'how fast parking ticket', '2014 vine', 'cursed dog')..." />
+      <select id="humorSelect">
+        <option value="">All Humors / Free Query</option>
+      </select>
+      <select id="eraSelect">
+        <option value="any">Any Era</option>
+        <option value="classic">Old / Classic (2005–2018)</option>
+        <option value="recent">Fresh / Recent</option>
+      </select>
+      <select id="mediaModeSelect">
+        <option value="images_then_video">Images → Video Fallback</option>
+        <option value="images_only">Images Only</option>
+        <option value="videos_only">Videos Only (Clip Mode)</option>
+      </select>
+      <button id="huntBtn" class="btn btn-primary">Hunt Memes</button>
+    </div>
+    <div class="platforms-row" id="platformChips">
+      <label class="chip active"><input type="checkbox" value="reddit" checked /> Reddit</label>
+      <label class="chip active"><input type="checkbox" value="facebook" checked /> Facebook</label>
+      <label class="chip active"><input type="checkbox" value="tiktok" checked /> TikTok</label>
+      <label class="chip active"><input type="checkbox" value="x" checked /> X / Twitter</label>
+      <label class="chip active"><input type="checkbox" value="old_archive" checked /> Old / Classic Archive</label>
+      <label class="chip"><input type="checkbox" value="video" /> Force Include Video</label>
+    </div>
+    <div id="statusBar" class="status-bar">Ready.</div>
+  </section>
+
+  <main class="container">
+    <div id="cloudWarn" class="alert hidden"></div>
+    <div id="content"></div>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

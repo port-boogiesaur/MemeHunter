@@ -1,0 +1,12 @@
+{
+  "name": "memehunter",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Multi-platform meme hunter, video clip cutter, humor updater, and approval board for Caldruki-style edits.",
+  "scripts": {
+    "dev": "node ./server.mjs",
+    "start": "node ./server.mjs",
+    "hunt": "node ./scripts/hunt-cli.mjs",
+    "sync": "node ./scripts/sync-agent.mjs"
+  }
+}
