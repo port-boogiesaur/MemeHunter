@@ -1,5 +1,38 @@
 [
   {
+    "id": "link_9eae3ddc9a",
+    "platform": "youtube",
+    "subsource": "Pasted Link (YouTube)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "9pmZhlMZF4U",
+    "thumbUrl": "https://i.ytimg.com/vi/9pmZhlMZF4U/hqdefault.jpg",
+    "langMode": "ph",
+    "editStyle": "pinoy_vid_cut",
+    "addedByLink": true,
+    "title": "SARGE KENTOY: “Agent Rey” Part 1 | BISAYA VINES",
+    "mediaUrl": "https://www.youtube.com/watch?v=9pmZhlMZF4U",
+    "sourceUrl": "https://www.youtube.com/watch?v=9pmZhlMZF4U",
+    "score": 9999,
+    "era": "any",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "zoom on the punchline",
+    "clipStart": 5,
+    "clipEnd": 18,
+    "durationSec": 60,
+    "lines": [
+      {
+        "speaker": "instruction",
+        "preset": "narrator_deadpan",
+        "text": "zoom on the punchline"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:42:48.646Z"
+  },
+  {
     "id": "yt_d4295b0115",
     "platform": "youtube",
     "subsource": "YouTube (1:01:02)",
