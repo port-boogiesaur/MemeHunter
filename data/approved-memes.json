@@ -1,5 +1,31 @@
 [
   {
+    "id": "rd_7dcbcfd0b0",
+    "platform": "tiktok",
+    "subsource": "r/texts",
+    "mediaType": "image",
+    "title": "Context: triple date",
+    "mediaUrl": "https://i.redd.it/frbgf2yvg39i1.png",
+    "thumbUrl": "https://i.redd.it/frbgf2yvg39i1.png",
+    "sourceUrl": "https://redd.it/1yqxuo4",
+    "score": 36,
+    "era": "recent",
+    "archetype": "cursed_visual",
+    "revealMode": "crop_reveal",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "speaker_1",
+        "preset": "narrator_deadpan",
+        "text": "Context: triple date"
+      }
+    ],
+    "fetchedAt": "2026-12-23T04:22:23.026Z",
+    "approvedAt": "2026-12-23T04:24:24.067Z",
+    "status": "approved_for_edit"
+  },
+  {
     "id": "rd_d4d5a76da1",
     "platform": "x",
     "subsource": "r/BlackPeopleTwitter",
