@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { readData, writeMultipleData } from '../lib/store.js';
+import { touchActiveEpisodeOnStore } from '../lib/episodes.js';
 
 function makeId(seed) {
   return `link_${crypto.createHash('md5').update(String(seed)).digest('hex').slice(0, 10)}`;
@@ -152,10 +153,11 @@ export default async function handler(req, res) {
           id: s.id || `sp_${idx + 1}`,
           start: Math.max(0, Number(s.start || 0)),
           end: Math.max(Number(s.start || 0) + 1, Number(s.end || 15)),
+          role: String(s.role || 'main'),
           note: String(s.note || '').trim(),
         }))
       : meta.mediaType === 'video'
-      ? [{ id: 'sp_1', start: clipStart, end: clipEnd, note: '' }]
+      ? [{ id: 'sp_1', start: clipStart, end: clipEnd, role: 'main', note: '' }]
       : [];
 
     const userComment = String(body.userComment || '').trim();
@@ -164,6 +166,7 @@ export default async function handler(req, res) {
     const item = {
       id,
       ...meta,
+      ...(body.mediaTypeOverride ? { mediaType: body.mediaTypeOverride } : {}),
       langMode,
       editStyle: langMode === 'ph' ? 'pinoy_vid_cut' : 'caldruki_meme',
       addedByLink: true,
@@ -176,6 +179,13 @@ export default async function handler(req, res) {
       revealMode: body.revealMode || (meta.mediaType === 'video' ? 'video_clip' : 'crop_reveal'),
       formatTarget: body.formatTarget || 'both',
       reactionCutaway: body.reactionCutaway || 'none',
+      cutawayPlacement: body.cutawayPlacement || 'after_punchline',
+      transitionStyle: body.transitionStyle || (langMode === 'ph' ? 'hard_cut' : 'smpte_static'),
+      captionStyle: body.captionStyle || (langMode === 'ph' ? 'pinoy_bold_stroke' : 'caldruki_clean'),
+      cropMode: body.cropMode || 'full',
+      fxTags: Array.isArray(body.fxTags) ? body.fxTags : [],
+      sfxTags: Array.isArray(body.sfxTags) ? body.sfxTags : [],
+      playbackRate: Number(body.playbackRate || 1),
       userComment,
       ...(meta.mediaType === 'video' ? { clipStart, clipEnd, splices, durationSec: Math.max(60, clipEnd) } : {}),
       lines: customLines || (userComment
@@ -192,9 +202,10 @@ export default async function handler(req, res) {
     }
 
     const approvedKey = langMode === 'ph' ? 'approved-pinoy' : 'approved-memes';
-    const [approved, decisions] = await Promise.all([
+    const [approved, decisions, rawEpisodes] = await Promise.all([
       readData(approvedKey, []),
       readData('decisions', { approvedIds: [], declinedIds: [] }),
+      readData('episodes', null),
     ]);
 
     item.approvedAt = new Date().toISOString();
@@ -203,13 +214,14 @@ export default async function handler(req, res) {
     const nextApproved = [item, ...approved.filter((x) => x.id !== id)];
     decisions.approvedIds = decisions.approvedIds || [];
     if (!decisions.approvedIds.includes(id)) decisions.approvedIds.push(id);
+    const nextEpisodes = touchActiveEpisodeOnStore(rawEpisodes, langMode, nextApproved);
 
     await writeMultipleData(
-      { [approvedKey]: nextApproved, decisions },
+      { [approvedKey]: nextApproved, decisions, episodes: nextEpisodes },
       `feat(link:${langMode}): save pasted link ${id} to ${approvedKey}`
     );
 
-    return res.status(200).json({ ok: true, item, destination });
+    return res.status(200).json({ ok: true, item, destination, episodes: nextEpisodes });
   } catch (err) {
     return res.status(err.code === 'READONLY_CLOUD' ? 409 : 500).json({ error: err.message, code: err.code });
   }

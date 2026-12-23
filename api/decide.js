@@ -1,4 +1,5 @@
 import { readData, writeMultipleData } from '../lib/store.js';
+import { touchActiveEpisodeOnStore } from '../lib/episodes.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -13,6 +14,8 @@ export default async function handler(req, res) {
       'decline',
       'remove_approved',
       'update_approved',
+      'update_queue',
+      'update_declined',
       'clear_queue',
       'restore_declined',
       'approve_declined',
@@ -22,12 +25,13 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Invalid action or id' });
     }
 
-    let [queue, approvedEn, approvedPinoy, declined, decisions] = await Promise.all([
+    let [queue, approvedEn, approvedPinoy, declined, decisions, rawEpisodes] = await Promise.all([
       readData('candidates', []),
       readData('approved-memes', []),
       readData('approved-pinoy', []),
       readData('declined', []),
       readData('decisions', { approvedIds: [], declinedIds: [] }),
+      readData('episodes', null),
     ]);
 
     decisions.approvedIds = decisions.approvedIds || [];
@@ -40,23 +44,55 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, queueCount: nextQueue.length });
     }
 
+    if (action === 'update_queue') {
+      const found = queue.find((x) => x.id === id) || itemSnapshot;
+      if (!found) return res.status(404).json({ error: 'Queue item not found' });
+      const merged = { ...found, ...(updates || {}), updatedAt: new Date().toISOString() };
+      const nextQueue = queue.some((x) => x.id === id)
+        ? queue.map((x) => (x.id === id ? merged : x))
+        : [merged, ...queue];
+      await writeMultipleData({ candidates: nextQueue }, `chore(queue): update ${id}`);
+      return res.status(200).json({ ok: true, item: merged });
+    }
+
+    if (action === 'update_declined') {
+      const found = declined.find((x) => x.id === id) || itemSnapshot;
+      if (!found) return res.status(404).json({ error: 'Declined item not found' });
+      const merged = { ...found, ...(updates || {}), updatedAt: new Date().toISOString() };
+      const nextDeclined = declined.some((x) => x.id === id)
+        ? declined.map((x) => (x.id === id ? merged : x))
+        : [merged, ...declined];
+      await writeMultipleData({ declined: nextDeclined }, `chore(declined): update ${id}`);
+      return res.status(200).json({ ok: true, item: merged });
+    }
+
     if (action === 'update_approved') {
       const isPh = body.langMode === 'ph' || approvedPinoy.some((x) => x.id === id);
+      const itemMode = isPh ? 'ph' : 'en';
       const key = isPh ? 'approved-pinoy' : 'approved-memes';
       const list = isPh ? approvedPinoy : approvedEn;
       const updatedList = list.map((x) => (x.id === id ? { ...x, ...(updates || {}), updatedAt: new Date().toISOString() } : x));
-      await writeMultipleData({ [key]: updatedList }, `chore(${key}): update ${id}`);
-      return res.status(200).json({ ok: true });
+      const nextEpisodes = touchActiveEpisodeOnStore(rawEpisodes, itemMode, updatedList);
+      await writeMultipleData({ [key]: updatedList, episodes: nextEpisodes }, `chore(${key}): update ${id}`);
+      return res.status(200).json({ ok: true, episodes: nextEpisodes });
     }
 
     if (action === 'remove_approved') {
       const isPh = body.langMode === 'ph' || approvedPinoy.some((x) => x.id === id);
+      const itemMode = isPh ? 'ph' : 'en';
       const patch = { decisions };
-      if (isPh) patch['approved-pinoy'] = approvedPinoy.filter((x) => x.id !== id);
-      else patch['approved-memes'] = approvedEn.filter((x) => x.id !== id);
+      let nextList;
+      if (isPh) {
+        nextList = approvedPinoy.filter((x) => x.id !== id);
+        patch['approved-pinoy'] = nextList;
+      } else {
+        nextList = approvedEn.filter((x) => x.id !== id);
+        patch['approved-memes'] = nextList;
+      }
       decisions.approvedIds = decisions.approvedIds.filter((x) => x !== id);
+      patch.episodes = touchActiveEpisodeOnStore(rawEpisodes, itemMode, nextList);
       await writeMultipleData(patch, `chore(approved): remove ${id}`);
-      return res.status(200).json({ ok: true });
+      return res.status(200).json({ ok: true, episodes: patch.episodes });
     }
 
     if (action === 'delete_declined') {
@@ -78,18 +114,21 @@ export default async function handler(req, res) {
       if (action === 'restore_declined') {
         queue = [merged, ...queue.filter((x) => x.id !== id)];
         await writeMultipleData({ declined, candidates: queue, decisions }, `chore(declined): restore ${id}`);
+        return res.status(200).json({ ok: true });
       } else {
         merged.approvedAt = new Date().toISOString();
         merged.status = 'approved_for_edit';
         const key = itemMode === 'ph' ? 'approved-pinoy' : 'approved-memes';
         const list = itemMode === 'ph' ? approvedPinoy : approvedEn;
+        const nextList = [merged, ...list.filter((x) => x.id !== id)];
         if (!decisions.approvedIds.includes(id)) decisions.approvedIds.push(id);
+        const nextEpisodes = touchActiveEpisodeOnStore(rawEpisodes, itemMode, nextList);
         await writeMultipleData(
-          { declined, [key]: [merged, ...list.filter((x) => x.id !== id)], decisions },
+          { declined, [key]: nextList, decisions, episodes: nextEpisodes },
           `feat(declined->approved): approve ${id}`
         );
+        return res.status(200).json({ ok: true, episodes: nextEpisodes });
       }
-      return res.status(200).json({ ok: true });
     }
 
     // Standard queue approve / decline
@@ -111,12 +150,16 @@ export default async function handler(req, res) {
         approvedAt: new Date().toISOString(),
         status: 'approved_for_edit',
       };
+      let nextList;
       if (itemMode === 'ph') {
-        patch['approved-pinoy'] = [merged, ...approvedPinoy.filter((x) => x.id !== id)];
+        nextList = [merged, ...approvedPinoy.filter((x) => x.id !== id)];
+        patch['approved-pinoy'] = nextList;
       } else {
-        patch['approved-memes'] = [merged, ...approvedEn.filter((x) => x.id !== id)];
+        nextList = [merged, ...approvedEn.filter((x) => x.id !== id)];
+        patch['approved-memes'] = nextList;
       }
       if (!decisions.approvedIds.includes(id)) decisions.approvedIds.push(id);
+      patch.episodes = touchActiveEpisodeOnStore(rawEpisodes, itemMode, nextList);
     } else {
       const declinedItem = {
         ...found,
@@ -129,7 +172,7 @@ export default async function handler(req, res) {
     }
 
     await writeMultipleData(patch, `chore(decide:${itemMode}): ${action} ${id}`);
-    return res.status(200).json({ ok: true, queueCount: queue.length });
+    return res.status(200).json({ ok: true, queueCount: queue.length, ...(patch.episodes ? { episodes: patch.episodes } : {}) });
   } catch (err) {
     return res.status(err.code === 'READONLY_CLOUD' ? 409 : 500).json({ error: err.message, code: err.code });
   }

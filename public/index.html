@@ -6,19 +6,59 @@
   <title>MemeHunter Studio — EN &amp; Pinoy Video Curation</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
 
+  <!-- CINEMATIC INTRO & EPISODE GATE -->
+  <div id="introOverlay" class="intro-overlay">
+    <div class="intro-stage">
+      <div class="intro-scanlines" aria-hidden="true"></div>
+      <div class="intro-kicker">CURATION &amp; EDITING ENGINE</div>
+      <h1 class="intro-logo" data-text="MEME HUNTER">
+        MEME <span class="intro-logo-accent">HUNTER</span>
+      </h1>
+      <p class="intro-tagline" id="introTagline">Brainrot &amp; Pinoy Raw Encounter Studio · Multi-Splice · Episode Compiler</p>
+
+      <div class="intro-mode-row">
+        <button type="button" class="mode-btn active" id="introModeEnBtn" data-mode="en"><span>🇺🇸</span> EN Memes</button>
+        <button type="button" class="mode-btn" id="introModePhBtn" data-mode="ph"><span>🇵🇭</span> PH Pinoy Vids</button>
+      </div>
+
+      <div id="introCard" class="intro-card">
+        <div class="intro-loading">Loading workspace &amp; episodes...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAVE CHECKER MODAL -->
+  <div id="saveCheckerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="saveCheckerTitle">
+    <div class="modal-card">
+      <div class="modal-warn-pill">⚠️ Unsaved Episode Warning</div>
+      <h2 id="saveCheckerTitle">Previous Episode Is Not Saved</h2>
+      <p id="saveCheckerDesc" class="modal-desc"></p>
+      <div class="modal-summary-preview">
+        <label class="field">Auto-generated Episode Title (editable if saving now):
+          <input type="text" id="saveCheckerTitleInput" placeholder="Episode title summary..." />
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="scSaveNowBtn" class="btn btn-approve">Save Now 💾</button>
+        <button type="button" id="scContinueApprovingBtn" class="btn btn-primary">Continue Approving ▶</button>
+        <button type="button" id="scContinueNewBtn" class="btn btn-decline">Continue New Episode (Discard) ↻</button>
+      </div>
+    </div>
+  </div>
+
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-group">
-        <div class="brand">
+        <button type="button" class="brand brand-home-btn" id="brandIntroBtn" title="Show Intro / Episode Switcher">
           <span class="brand-dot"></span>
           MEME<span class="brand-accent">HUNTER</span>
-        </div>
+        </button>
         <div class="mode-switch" role="group" aria-label="Humor Universe">
           <button type="button" class="mode-btn active" id="modeEnBtn" data-mode="en">
             <span>🇺🇸</span> EN Memes
@@ -33,13 +73,32 @@
       <nav class="tabs">
         <button class="tab active" data-tab="queue" id="tabQueue">Review Queue (0)</button>
         <button class="tab" data-tab="approved" id="tabApproved">Approved Pack (0)</button>
+        <button class="tab" data-tab="studio" id="tabStudio">🎛️ Studio</button>
         <button class="tab" data-tab="declined" id="tabDeclined">Declined (0)</button>
+        <button class="tab" data-tab="episodes" id="tabEpisodes">Episodes (0)</button>
         <button class="tab" data-tab="humors" id="tabHumors">Humor Brain</button>
       </nav>
     </div>
+
+    <!-- ACTIVE EPISODE HUD BAR -->
+    <div class="episode-hud">
+      <div class="episode-hud-inner">
+        <div class="episode-hud-left">
+          <span class="ep-pill" id="epStatusPill">EPISODE 1</span>
+          <span class="ep-name" id="epNameLabel">Episode 1 - Compilation Draft</span>
+          <button type="button" class="btn-icon" id="epEditTitleBtn" title="Rename Episode Summary">✏️</button>
+          <span class="ep-save-state" id="epSaveBadge">Unsaved Draft</span>
+          <span class="ep-stats" id="epStatsLabel">0 clips · 0 splices</span>
+        </div>
+        <div class="episode-hud-actions">
+          <button type="button" class="btn btn-approve btn-sm" id="saveEpisodeBtn">Save Episode 💾</button>
+          <button type="button" class="btn btn-sm" id="newEpisodeBtn">+ New Episode</button>
+        </div>
+      </div>
+    </div>
   </header>
 
-  <section class="hero-console">
+  <section class="hero-console" id="heroConsole">
     <div class="console-card">
       <div class="mode-banner" id="modeBanner">
         <span id="modeBannerTitle">Caldruki EN Brainrot Mode</span>
@@ -82,85 +141,11 @@
         <label class="chip" data-p="video"><input type="checkbox" value="video" /> YouTube / Video Clips</label>
       </div>
 
-      <div class="paste-link-card">
-        <div class="paste-header-row">
-          <span class="paste-title">🔗 Paste Link Studio — Add your own scroll finds with full splices, voices &amp; edit notes</span>
-          <button type="button" id="toggleLinkStudioBtn" class="btn btn-sm">Expand Studio ▾</button>
-        </div>
-
-        <div class="paste-quick-row">
-          <input id="pasteUrlInput" type="url" placeholder="Paste TikTok / YouTube / Facebook / IG / X / direct MP4 or Image link..." />
-          <button type="button" id="pasteInspectBtn" class="btn btn-sm">Load Preview 🔍</button>
-          <button type="button" id="pasteQuickApproveBtn" class="btn btn-approve btn-sm">Quick Save ✓</button>
-        </div>
-
-        <div id="linkStudioBody" class="link-studio-body hidden">
-          <div class="link-studio-grid">
-            <div id="pastePreviewBox" class="media-box">
-              <div style="color:var(--muted);font-size:0.82rem;padding:24px;text-align:center">Paste a link and click <b>Load Preview</b> to watch &amp; splice it right here.</div>
-            </div>
-
-            <div class="link-studio-fields">
-              <label class="field">Title / Label
-                <input id="pasteTitleInput" type="text" placeholder="Auto-filled or custom title..." />
-              </label>
-
-              <div class="fields">
-                <label class="field">Humor Style
-                  <select id="pasteArchetypeSelect"></select>
-                </label>
-                <label class="field">Edit Style
-                  <select id="pasteRevealSelect"></select>
-                </label>
-                <label class="field">Format
-                  <select id="pasteFormatSelect">
-                    <option value="both">both (16:9 &amp; 9:16)</option>
-                    <option value="9:16">9:16 Shorts/Reels</option>
-                    <option value="16:9">16:9 Compilation</option>
-                  </select>
-                </label>
-                <label class="field" id="pasteCutawayWrap">Reaction Cutaway
-                  <select id="pasteCutawaySelect">
-                    <option value="none">none</option>
-                    <option value="elon_stare">elon_stare</option>
-                    <option value="uncanny_cat">uncanny_cat</option>
-                    <option value="stretched_mouth">stretched_mouth</option>
-                    <option value="blind_sage">blind_sage</option>
-                    <option value="bishop_piece">bishop_piece</option>
-                  </select>
-                </label>
-              </div>
-
-              <div class="splices-section">
-                <div class="section-head">
-                  <span>✂️ Video Splices (supports seconds like <code>85</code> or <code>1:25</code>)</span>
-                  <button type="button" id="pasteAddSpliceBtn" class="btn btn-sm">+ Add Splice</button>
-                </div>
-                <div id="pasteSplicesList" class="splices-list"></div>
-              </div>
-
-              <div class="comment-box">
-                <label class="field">💬 Your Comment / Edit Instructions for Agent
-                  <textarea id="pasteCommentInput" placeholder="Tell me what to zoom, censor, speed up, caption, or cut in this link..."></textarea>
-                </label>
-              </div>
-
-              <div class="splices-section">
-                <div class="section-head">
-                  <span>🎙️ Voice / Caption Lines</span>
-                  <button type="button" id="pasteAddLineBtn" class="btn btn-sm">+ Add Line</button>
-                </div>
-                <div id="pasteLinesList" class="lines"></div>
-              </div>
-
-              <div class="actions">
-                <button type="button" id="pasteResetBtn" class="btn btn-sm">Reset</button>
-                <button type="button" id="pasteQueueBtn" class="btn btn-sm">+ Send to Queue</button>
-                <button type="button" id="pasteApproveBtn" class="btn btn-approve">Save to Approved ✓</button>
-              </div>
-            </div>
-          </div>
-        </div>
+      <div class="paste-quick-bar">
+        <span class="paste-quick-label">🔗 Drop Link:</span>
+        <input id="quickUrlInput" type="url" placeholder="Paste YouTube / TikTok / Facebook / IG / X / direct MP4 or Image URL..." />
+        <button type="button" id="quickOpenStudioBtn" class="btn btn-primary btn-sm">Open in Studio 🎛️</button>
+        <button type="button" id="quickSaveApprovedBtn" class="btn btn-approve btn-sm">Quick Approve ✓</button>
       </div>
 
       <div id="statusBar" class="status-bar">Ready.</div>

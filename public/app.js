@@ -8,6 +8,44 @@ const PRESETS = [
   'phone_radio',
 ];
 
+const SPLICE_ROLES = ['main', 'hook', 'setup', 'punchline', 'b_roll', 'bonus'];
+const TRANSITIONS = ['smpte_static', 'hard_cut', 'vine_boom_zoom', 'vhs_glitch', 'whip_pan', 'none'];
+const CAPTION_STYLES = ['caldruki_clean', 'tiktok_pop_yellow', 'pinoy_bold_stroke', 'whisper_minimal', 'none'];
+const VISUAL_FX_TAGS = [
+  'slow_zoom',
+  'bass_shake',
+  'freeze_frame',
+  'bw_dramatic',
+  'red_vignette',
+  'speed_ramp_1.25x',
+  'blur_bg_9x16',
+  'mute_original_audio',
+];
+const SFX_TAGS = [
+  'vine_boom',
+  'bruh',
+  'record_scratch',
+  'steel_pipe',
+  'cricket_chirp',
+  'gasp_crowd',
+  'ph_laughtrip_boing',
+  'police_siren',
+];
+const QUICK_COMMENTS_EN = [
+  'Zoom in on weird face',
+  'Slow-mo on punchline',
+  'Add Vine Boom + cutaway',
+  'Cut dead air before joke',
+  'Heavy bass distortion at end',
+];
+const QUICK_COMMENTS_PH = [
+  'Cut bago mag-outro',
+  'Add Bisaya/Tagalog subtitle',
+  'Zoom in sa mukha pagkatapos',
+  'I-mute ang background music',
+  'Freeze frame + record scratch sa punchline',
+];
+
 let state = {
   storageMode: 'local',
   humors: [],
@@ -16,13 +54,24 @@ let state = {
   approved: [],
   approvedPinoy: [],
   declined: [],
+  episodes: {
+    en: { hasStartedOnce: false, activeEpisode: null, savedEpisodes: [] },
+    ph: { hasStartedOnce: false, activeEpisode: null, savedEpisodes: [] },
+  },
 };
+
 let activeTab = 'queue';
 let langMode = localStorage.getItem('memehunter_lang_mode') === 'ph' ? 'ph' : 'en';
+let introDismissed = false;
+let pendingSaveCheckerOrigin = 'topbar'; // 'intro' | 'topbar'
 
 let syncChain = Promise.resolve();
 let pendingSyncCount = 0;
 
+let studioDraft = null; // { item, sourceKind: 'queue'|'approved'|'declined'|'new_link', originalId, aspectPreview, cropZone, activeSpliceIdx, subtab, playbackRate, dirty }
+let videoClockTimer = null;
+
+// ---------------- HELPERS ----------------
 function parseTimeSec(val) {
   const s = String(val ?? '').trim();
   if (!s) return 0;
@@ -42,6 +91,88 @@ function formatTimeSec(sec) {
   const m = Math.floor(n / 60);
   const rem = String(n % 60).padStart(2, '0');
   return `${m}:${rem}`;
+}
+
+function formatClock(sec) {
+  const n = Math.max(0, Number(sec || 0));
+  const m = Math.floor(n / 60);
+  const s = Math.floor(n % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function esc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[c]));
+}
+
+function showToast(msg) {
+  const wrap = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  wrap.appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+function setStatus(msg) {
+  document.getElementById('statusBar').textContent = msg;
+}
+
+function modeHumors() {
+  return (state.humors || []).filter((h) => (h.langMode || 'en') === langMode);
+}
+function modeQueue() {
+  return (state.queue || []).filter((q) => (q.langMode || 'en') === langMode);
+}
+function modeApproved() {
+  return langMode === 'ph' ? state.approvedPinoy || [] : state.approved || [];
+}
+function modeDeclined() {
+  return (state.declined || []).filter((d) => (d.langMode || 'en') === langMode);
+}
+function currentTrack() {
+  const eps = state.episodes || {};
+  return eps[langMode] || { hasStartedOnce: false, activeEpisode: null, savedEpisodes: [] };
+}
+function modeRequests() {
+  return (state.humorRequests || []).filter((r) => (r.langMode || 'en') === langMode);
+}
+
+function generateLocalSummary(items) {
+  if (!items.length) return langMode === 'ph' ? 'Pinoy Compilation Draft' : 'Compilation Draft';
+  const snippets = [];
+  const seen = new Set();
+  for (const it of items) {
+    const clean = String(it.title || '')
+      .replace(/#\S+/g, '')
+      .replace(/\[[^\]]*\]|\([^)]*\)/g, '')
+      .replace(/[|•·—–]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean || /^pasted\s+(youtube|tiktok|facebook|link)/i.test(clean)) continue;
+    const phrase = clean.split(/\s+/).slice(0, 4).join(' ').replace(/[,:;!?]+$/, '');
+    if (phrase && !seen.has(phrase.toLowerCase())) {
+      seen.add(phrase.toLowerCase());
+      snippets.push(phrase);
+    }
+    if (snippets.length >= 2) break;
+  }
+  if (!snippets.length) return `${items.length} ${langMode === 'ph' ? 'Raw Pinoy Vids' : 'Brainrot Cuts'}`;
+  const rem = items.length - snippets.length;
+  let joined = snippets.join(' & ');
+  if (rem > 0) joined += ` + ${rem} More`;
+  return joined.length > 62 ? `${joined.slice(0, 59).trim()}...` : joined;
+}
+
+function getNextEpNumClient(track) {
+  const saved = Array.isArray(track?.savedEpisodes) ? track.savedEpisodes : [];
+  if (!saved.length) return 1;
+  return Math.max(...saved.map((e) => Number(e.number || 0))) + 1;
 }
 
 function updateSyncBadge() {
@@ -73,49 +204,24 @@ function enqueueSync(fn, onErrorMsg) {
     });
 }
 
-function esc(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  }[c]));
-}
+function updateEpisodeHud() {
+  const track = currentTrack();
+  const approved = modeApproved();
+  const active = track.activeEpisode;
+  const epNum = active?.number || getNextEpNumClient(track);
+  const summary = active?.customSummary ? active.summary : generateLocalSummary(approved);
+  const totalSplices = approved.reduce((acc, it) => acc + (Array.isArray(it.splices) && it.splices.length ? it.splices.length : 1), 0);
+  const isSaved = Boolean(active?.saved);
 
-function showToast(msg) {
-  const wrap = document.getElementById('toastContainer');
-  const t = document.createElement('div');
-  t.className = 'toast';
-  t.textContent = msg;
-  wrap.appendChild(t);
-  setTimeout(() => t.remove(), 3000);
-}
+  document.getElementById('epStatusPill').textContent = `EPISODE ${epNum}`;
+  document.getElementById('epNameLabel').textContent = `Episode ${epNum} - ${summary}`;
 
-function setStatus(msg) {
-  document.getElementById('statusBar').textContent = msg;
-}
+  const saveBadge = document.getElementById('epSaveBadge');
+  saveBadge.textContent = isSaved ? 'Saved ✓' : approved.length || active?.dirty ? 'Unsaved ●' : 'New Draft';
+  saveBadge.className = `ep-save-state ${isSaved ? 'saved' : 'unsaved'}`;
 
-function modeHumors() {
-  return (state.humors || []).filter((h) => (h.langMode || 'en') === langMode);
-}
-function modeQueue() {
-  return (state.queue || []).filter((q) => (q.langMode || 'en') === langMode);
-}
-function modeApproved() {
-  return langMode === 'ph' ? state.approvedPinoy || [] : state.approved || [];
-}
-function modeDeclined() {
-  return (state.declined || []).filter((d) => (d.langMode || 'en') === langMode);
-}
-function modeRequests() {
-  return (state.humorRequests || []).filter((r) => (r.langMode || 'en') === langMode);
-}
-
-function selectedPlatforms() {
-  return [...document.querySelectorAll('#platformChips input:checked')]
-    .filter((i) => !i.closest('.chip')?.classList.contains('hidden'))
-    .map((i) => i.value);
+  document.getElementById('epStatsLabel').textContent = `${approved.length} clip${approved.length === 1 ? '' : 's'} · ${totalSplices} splice${totalSplices === 1 ? '' : 's'}`;
+  document.getElementById('tabEpisodes').textContent = `Episodes (${(track.savedEpisodes || []).length})`;
 }
 
 function updateTabCounts() {
@@ -123,23 +229,7 @@ function updateTabCounts() {
   document.getElementById('tabQueue').textContent = `Review Queue (${modeQueue().length})`;
   document.getElementById('tabApproved').textContent = `${isPh ? 'Approved Pinoy Vids' : 'Approved Pack'} (${modeApproved().length})`;
   document.getElementById('tabDeclined').textContent = `Declined (${modeDeclined().length})`;
-}
-
-function populatePasteStudioSelects() {
-  const isPh = langMode === 'ph';
-  const humors = modeHumors();
-  document.getElementById('pasteArchetypeSelect').innerHTML = humors
-    .map((h) => `<option value="${esc(h.id)}">${esc(h.name)}</option>`)
-    .join('');
-
-  const styles = isPh
-    ? ['video_clip', 'pinoy_fast_cut', 'pinoy_subtitled_clip', 'pinoy_reaction_duet']
-    : ['crop_reveal', 'comment_chain', 'text_reveal', 'cursed_cutaway', 'video_clip'];
-  document.getElementById('pasteRevealSelect').innerHTML = styles
-    .map((s) => `<option value="${esc(s)}">${esc(s)}</option>`)
-    .join('');
-
-  document.getElementById('pasteCutawayWrap').classList.toggle('hidden', isPh);
+  updateEpisodeHud();
 }
 
 function applyModeChrome() {
@@ -147,6 +237,8 @@ function applyModeChrome() {
   document.body.classList.toggle('ph-mode', isPh);
   document.getElementById('modeEnBtn').classList.toggle('active', !isPh);
   document.getElementById('modePhBtn').classList.toggle('active', isPh);
+  document.getElementById('introModeEnBtn')?.classList.toggle('active', !isPh);
+  document.getElementById('introModePhBtn')?.classList.toggle('active', isPh);
 
   const bannerTitle = document.getElementById('modeBannerTitle');
   const bannerSub = document.getElementById('modeBannerSub');
@@ -157,7 +249,7 @@ function applyModeChrome() {
 
   if (isPh) {
     bannerTitle.textContent = '🇵🇭 Pinoy Raw Vid Mode — Tagalog & Bisaya Encounters (Zero Podcasts, Zero EN)';
-    bannerSub.textContent = 'Raw street/kanto clips only across TikTok, Facebook, YouTube & Classics · Saves to data/approved-pinoy.json';
+    bannerSub.textContent = 'Raw street/kanto clips only across TikTok, Facebook, YouTube & Classics · Compiles into PH Episodes';
     mediaSel.value = 'videos_only';
     mediaSel.disabled = true;
     phLangSel.classList.remove('hidden');
@@ -165,7 +257,7 @@ function applyModeChrome() {
     huntLabel.textContent = 'Hunt Pinoy Vids';
   } else {
     bannerTitle.textContent = '🇺🇸 Caldruki EN Mode — Zero-Politics Memes & Cuts';
-    bannerSub.textContent = 'Non-political Images + Video fallback across Reddit, Facebook, TikTok, X & Classics · Saves to data/approved-memes.json';
+    bannerSub.textContent = 'Non-political Images + Video fallback across Reddit, Facebook, TikTok, X & Classics · Compiles into EN Episodes';
     mediaSel.disabled = false;
     if (mediaSel.value === 'videos_only') mediaSel.value = 'images_then_video';
     phLangSel.classList.add('hidden');
@@ -196,17 +288,280 @@ function applyModeChrome() {
     list.map((h) => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('');
   if (list.some((h) => h.id === prevVal)) humorSel.value = prevVal;
 
-  populatePasteStudioSelects();
   updateTabCounts();
 }
 
+function selectedPlatforms() {
+  return [...document.querySelectorAll('#platformChips input:checked')]
+    .filter((i) => !i.closest('.chip')?.classList.contains('hidden'))
+    .map((i) => i.value);
+}
+
+// ---------------- INTRO & EPISODE GATE ----------------
+function hideIntroOverlay() {
+  introDismissed = true;
+  const ov = document.getElementById('introOverlay');
+  ov.classList.add('leaving');
+  setTimeout(() => ov.classList.add('hidden'), 320);
+}
+
+function showIntroOverlay() {
+  introDismissed = false;
+  renderIntroCard();
+  const ov = document.getElementById('introOverlay');
+  ov.classList.remove('hidden', 'leaving');
+}
+
+function hasUnsavedEpisodeWork() {
+  const track = currentTrack();
+  const active = track.activeEpisode;
+  if (!active) return false;
+  if (active.saved) return false;
+  // Unsaved if approved items exist OR the active draft was modified
+  return modeApproved().length > 0 || Boolean(active.dirty);
+}
+
+function renderIntroCard() {
+  const card = document.getElementById('introCard');
+  const track = currentTrack();
+  const approved = modeApproved();
+  const active = track.activeEpisode;
+  const modeLabel = langMode === 'ph' ? '🇵🇭 PH Pinoy Vids' : '🇺🇸 EN Memes';
+
+  if (!track.hasStartedOnce) {
+    const preNote = approved.length
+      ? `You already have <b>${approved.length} approved item${approved.length === 1 ? '' : 's'}</b> ready — clicking Start will compile them directly into <b>Episode 1 - ${esc(generateLocalSummary(approved))}</b>.`
+      : `Starts fresh on <b>Episode 1</b> (${esc(modeLabel)}). Approved clips compile into this episode with automatic summary naming.`;
+    card.innerHTML = `
+      <div style="text-align:center">
+        <div class="pill" style="margin-bottom:10px">${esc(modeLabel)} · FIRST RUN</div>
+        <h2 style="font-family:'Space Grotesk',sans-serif;margin:0 0 8px">Ready to Hunt &amp; Compile Episode 1?</h2>
+        <p style="color:var(--muted);font-size:0.86rem;line-height:1.5;margin:0 0 18px">${preNote}</p>
+        <button type="button" id="introStartBtn" class="btn btn-primary" style="font-size:1rem;padding:13px 34px">
+          Start Episode 1 ▶
+        </button>
+      </div>`;
+    return;
+  }
+
+  const prevEpNum = active?.number || getNextEpNumClient(track);
+  const prevSummary = active?.customSummary ? active.summary : generateLocalSummary(approved);
+  const prevName = `Episode ${prevEpNum} - ${prevSummary}`;
+  const isSaved = Boolean(active?.saved);
+  const nextEpNumPreview = getNextEpNumClient(track);
+
+  card.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <span class="pill">${esc(modeLabel)} · ${(track.savedEpisodes || []).length} SAVED EPISODE${(track.savedEpisodes || []).length === 1 ? '' : 'S'}</span>
+      <span class="ep-save-state ${isSaved ? 'saved' : 'unsaved'}">${isSaved ? 'Previous Saved ✓' : 'Previous Unsaved ●'}</span>
+    </div>
+    <div class="intro-choice-grid">
+      <div class="intro-choice-box">
+        <div>
+          <h3>Continue Previous Episode</h3>
+          <p><b>${esc(prevName)}</b><br/>${approved.length} approved clip${approved.length === 1 ? '' : 's'} ready to edit or keep approving.</p>
+        </div>
+        <button type="button" id="introContinueBtn" class="btn btn-primary">
+          Continue with Previous Episode ▶
+        </button>
+      </div>
+      <div class="intro-choice-box">
+        <div>
+          <h3>Start a New Episode</h3>
+          <p>${
+            isSaved
+              ? `Starts clean on <b>Episode ${nextEpNumPreview}</b> while keeping saved episodes safe.`
+              : `Checks if <b>Episode ${prevEpNum}</b> needs saving first — if discarded, stays on <b>Episode ${nextEpNumPreview}</b>.`
+          }</p>
+        </div>
+        <button type="button" id="introNewEpBtn" class="btn btn-approve">
+          Start a New Episode +
+        </button>
+      </div>
+    </div>`;
+}
+
+async function callEpisodesApi(payload) {
+  const res = await fetch('/api/episodes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, langMode }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Episode request failed');
+  if (data.episodes) state.episodes = data.episodes;
+  if (Array.isArray(data.approvedList)) {
+    if (langMode === 'ph') state.approvedPinoy = data.approvedList;
+    else state.approved = data.approvedList;
+  }
+  updateTabCounts();
+  return data;
+}
+
+function openSaveCheckerModal(origin = 'topbar') {
+  pendingSaveCheckerOrigin = origin;
+  const track = currentTrack();
+  const active = track.activeEpisode;
+  const epNum = active?.number || getNextEpNumClient(track);
+  const approved = modeApproved();
+  const autoSummary = active?.customSummary ? active.summary : generateLocalSummary(approved);
+  const totalSplices = approved.reduce((a, it) => a + (it.splices?.length || 1), 0);
+  const nextIfDiscard = getNextEpNumClient(track);
+
+  document.getElementById('saveCheckerTitle').textContent = `Episode ${epNum} Is Not Saved Yet!`;
+  document.getElementById('saveCheckerDesc').innerHTML =
+    `<b>Episode ${epNum} - ${esc(autoSummary)}</b> (${approved.length} clips, ${totalSplices} splices) has <b>not been saved</b>.<br/>` +
+    `• <b>Save Now</b> saves Episode ${epNum} to your archive and starts Episode ${Math.max(epNum + 1, nextIfDiscard)}.<br/>` +
+    `• <b>Continue New Episode</b> discards unsaved Episode ${epNum} so your new episode stays <b>Episode ${nextIfDiscard}</b> (won't skip a number).`;
+  document.getElementById('saveCheckerTitleInput').value = autoSummary;
+  document.getElementById('saveCheckerModal').classList.remove('hidden');
+}
+
+function closeSaveCheckerModal() {
+  document.getElementById('saveCheckerModal').classList.add('hidden');
+}
+
+async function requestStartNewEpisode(origin = 'topbar') {
+  if (hasUnsavedEpisodeWork()) {
+    openSaveCheckerModal(origin);
+    return;
+  }
+  // No unsaved work — start fresh episode directly (numbering uses savedEpisodes.length + 1 so discarded drafts never skip)
+  try {
+    await callEpisodesApi({ action: 'start_new', resolution: 'normal' });
+    hideIntroOverlay();
+    const active = currentTrack().activeEpisode;
+    showToast(`Started Episode ${active?.number || getNextEpNumClient(currentTrack())} ✓`);
+    render();
+  } catch (err) {
+    showToast(`New episode error: ${err.message}`);
+  }
+}
+
+document.getElementById('introOverlay').addEventListener('click', async (e) => {
+  if (e.target.id === 'introModeEnBtn') {
+    langMode = 'en';
+    localStorage.setItem('memehunter_lang_mode', 'en');
+    applyModeChrome();
+    renderIntroCard();
+    return;
+  }
+  if (e.target.id === 'introModePhBtn') {
+    langMode = 'ph';
+    localStorage.setItem('memehunter_lang_mode', 'ph');
+    applyModeChrome();
+    renderIntroCard();
+    return;
+  }
+  if (e.target.id === 'introStartBtn') {
+    e.target.disabled = true;
+    try {
+      await callEpisodesApi({ action: 'start_first' });
+      hideIntroOverlay();
+      showToast('Started Episode 1 ✓');
+      render();
+    } catch (err) {
+      e.target.disabled = false;
+      showToast(err.message);
+    }
+    return;
+  }
+  if (e.target.id === 'introContinueBtn') {
+    hideIntroOverlay();
+    render();
+    return;
+  }
+  if (e.target.id === 'introNewEpBtn') {
+    requestStartNewEpisode('intro');
+  }
+});
+
+document.getElementById('scSaveNowBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('scSaveNowBtn');
+  btn.disabled = true;
+  try {
+    const customSummary = document.getElementById('saveCheckerTitleInput').value.trim();
+    const data = await callEpisodesApi({ action: 'start_new', resolution: 'save_then_new', customSummary });
+    closeSaveCheckerModal();
+    hideIntroOverlay();
+    showToast(`Saved previous episode & started Episode ${data.episodes[langMode]?.activeEpisode?.number} ✓`);
+    render();
+  } catch (err) {
+    showToast(`Save error: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('scContinueApprovingBtn').addEventListener('click', () => {
+  closeSaveCheckerModal();
+  hideIntroOverlay();
+  render();
+});
+
+document.getElementById('scContinueNewBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('scContinueNewBtn');
+  btn.disabled = true;
+  try {
+    const data = await callEpisodesApi({ action: 'start_new', resolution: 'discard_then_new' });
+    closeSaveCheckerModal();
+    hideIntroOverlay();
+    const epNum = data.episodes[langMode]?.activeEpisode?.number;
+    showToast(`Discarded unsaved draft · Ready on Episode ${epNum}`);
+    render();
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('brandIntroBtn').addEventListener('click', showIntroOverlay);
+
+document.getElementById('saveEpisodeBtn').addEventListener('click', async () => {
+  const approved = modeApproved();
+  if (!approved.length) {
+    return showToast('Approve at least 1 clip/meme into this episode before saving.');
+  }
+  const btn = document.getElementById('saveEpisodeBtn');
+  btn.disabled = true;
+  try {
+    const track = currentTrack();
+    const customSummary = track.activeEpisode?.customSummary ? track.activeEpisode.summary : '';
+    const data = await callEpisodesApi({ action: 'save_episode', customSummary });
+    showToast(`Saved "${data.savedEpisode.name}" ✓`);
+    render();
+  } catch (err) {
+    showToast(`Save error: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('newEpisodeBtn').addEventListener('click', () => requestStartNewEpisode('topbar'));
+
+document.getElementById('epEditTitleBtn').addEventListener('click', async () => {
+  const track = currentTrack();
+  const current = track.activeEpisode?.summary || generateLocalSummary(modeApproved());
+  const next = prompt('Edit Episode Summary (keeps Episode number automatic):', current);
+  if (next === null || !next.trim()) return;
+  try {
+    await callEpisodesApi({ action: 'rename_episode', customSummary: next.trim() });
+    showToast('Updated episode summary ✓');
+    render();
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+// ---------------- SHARED CARD MEDIA / ROWS ----------------
 function buildSpliceRowHtml(sp = { start: 0, end: 12, note: '' }) {
   return `
     <div class="splice-row">
       <input type="text" class="sp-start splice-time" value="${esc(formatTimeSec(sp.start))}" placeholder="0:00" title="Start (e.g. 1:25 or 85)" />
       <span style="text-align:center;color:var(--muted)">→</span>
       <input type="text" class="sp-end splice-time" value="${esc(formatTimeSec(sp.end))}" placeholder="0:12" title="End (e.g. 1:40 or 100)" />
-      <input type="text" class="sp-note" value="${esc(sp.note || '')}" placeholder="Splice label/note (e.g. funny dog chase)..." />
+      <input type="text" class="sp-note" value="${esc(sp.note || '')}" placeholder="Splice label/note..." />
       <button type="button" class="btn btn-sm sp-play" title="Jump preview to this splice">▶</button>
       <button type="button" class="btn btn-sm sp-del" title="Remove splice">×</button>
     </div>`;
@@ -223,33 +578,21 @@ function buildLineRowHtml(ln = { preset: 'narrator_deadpan', text: '' }) {
     </div>`;
 }
 
-function initPasteStudioRows() {
-  document.getElementById('pasteSplicesList').innerHTML = buildSpliceRowHtml({ start: 0, end: 15, note: '' });
-  document.getElementById('pasteLinesList').innerHTML = buildLineRowHtml({ preset: 'narrator_deadpan', text: '' });
-}
-initPasteStudioRows();
-
-document.getElementById('toggleLinkStudioBtn').addEventListener('click', () => {
-  const body = document.getElementById('linkStudioBody');
-  const open = body.classList.toggle('hidden');
-  document.getElementById('toggleLinkStudioBtn').textContent = open ? 'Expand Studio ▾' : 'Collapse Studio ▴';
-});
-
-function renderPlayerHtml(meta, mediaUrl, title = '') {
+function renderPlayerHtml(meta, mediaUrl, title = '', idPrefix = '') {
   if (meta.mediaType === 'image') {
     return `<img src="${esc(mediaUrl)}" alt="${esc(title)}" />`;
   }
   if (meta.videoProvider === 'youtube' && meta.youtubeId) {
-    return `<iframe src="https://www.youtube.com/embed/${esc(meta.youtubeId)}?start=0" allowfullscreen loading="lazy"></iframe>`;
+    return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.youtube.com/embed/${esc(meta.youtubeId)}?start=0&enablejsapi=1" allowfullscreen loading="lazy"></iframe>`;
   }
   if (meta.videoProvider === 'tiktok' && meta.tiktokId) {
-    return `<iframe src="https://www.tiktok.com/embed/v2/${esc(meta.tiktokId)}" allowfullscreen loading="lazy"></iframe>`;
+    return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.tiktok.com/embed/v2/${esc(meta.tiktokId)}" allowfullscreen loading="lazy"></iframe>`;
   }
   if (meta.videoProvider === 'dailymotion' && meta.dailymotionId) {
-    return `<iframe src="https://www.dailymotion.com/embed/video/${esc(meta.dailymotionId)}?start=0" allowfullscreen loading="lazy"></iframe>`;
+    return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.dailymotion.com/embed/video/${esc(meta.dailymotionId)}?start=0" allowfullscreen loading="lazy"></iframe>`;
   }
   if (meta.videoProvider === 'direct_mp4') {
-    return `<video controls preload="metadata" src="${esc(mediaUrl)}"></video>`;
+    return `<video ${idPrefix ? `id="${idPrefix}"` : ''} controls preload="metadata" src="${esc(mediaUrl)}"></video>`;
   }
   return `
     <div class="ext-thumb-card">
@@ -261,75 +604,17 @@ function renderPlayerHtml(meta, mediaUrl, title = '') {
     </div>`;
 }
 
-async function inspectPastedUrl() {
-  const url = document.getElementById('pasteUrlInput').value.trim();
-  if (!url || !/^https?:\/\//i.test(url)) return showToast('Enter a valid http(s) URL');
-
-  document.getElementById('linkStudioBody').classList.remove('hidden');
-  document.getElementById('toggleLinkStudioBtn').textContent = 'Collapse Studio ▴';
-
-  const btn = document.getElementById('pasteInspectBtn');
-  btn.disabled = true;
-  try {
-    const res = await fetch('/api/add-link', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'inspect', url }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Could not inspect URL');
-    document.getElementById('pastePreviewBox').innerHTML = renderPlayerHtml(data.meta, url, data.detectedTitle);
-    const titleEl = document.getElementById('pasteTitleInput');
-    if (!titleEl.value.trim() && data.detectedTitle) titleEl.value = data.detectedTitle;
-    showToast('Loaded preview ✓');
-  } catch (err) {
-    showToast(`Preview error: ${err.message}`);
-  } finally {
-    btn.disabled = false;
+function jumpPlayerTo(container, startSec) {
+  const iframe = container.querySelector('iframe');
+  const video = container.querySelector('video');
+  if (iframe) {
+    const base = iframe.src.split('?')[0];
+    iframe.src = base.includes('tiktok.com') ? base : `${base}?start=${Math.floor(startSec)}&autoplay=1`;
+  } else if (video) {
+    video.currentTime = startSec;
+    video.play().catch(() => {});
   }
 }
-
-document.getElementById('pasteInspectBtn').addEventListener('click', inspectPastedUrl);
-document.getElementById('pasteUrlInput').addEventListener('paste', () => setTimeout(inspectPastedUrl, 80));
-
-document.getElementById('pasteAddSpliceBtn').addEventListener('click', () => {
-  const list = document.getElementById('pasteSplicesList');
-  const lastEnd = list.querySelector('.splice-row:last-child .sp-end')?.value || '0';
-  const startSec = parseTimeSec(lastEnd);
-  list.insertAdjacentHTML('beforeend', buildSpliceRowHtml({ start: startSec, end: startSec + 12, note: '' }));
-});
-
-document.getElementById('pasteAddLineBtn').addEventListener('click', () => {
-  document.getElementById('pasteLinesList').insertAdjacentHTML('beforeend', buildLineRowHtml());
-});
-
-document.getElementById('linkStudioBody').addEventListener('click', (e) => {
-  const spRow = e.target.closest('.splice-row');
-  if (spRow) {
-    if (e.target.classList.contains('sp-del')) {
-      if (document.querySelectorAll('#pasteSplicesList .splice-row').length > 1) spRow.remove();
-      return;
-    }
-    if (e.target.classList.contains('sp-play')) {
-      const startSec = parseTimeSec(spRow.querySelector('.sp-start').value);
-      jumpPlayerTo(document.getElementById('pastePreviewBox'), startSec);
-      return;
-    }
-  }
-  const lnRow = e.target.closest('.line-row');
-  if (lnRow && e.target.classList.contains('ln-del')) {
-    lnRow.remove();
-  }
-});
-
-document.getElementById('pasteResetBtn').addEventListener('click', () => {
-  document.getElementById('pasteUrlInput').value = '';
-  document.getElementById('pasteTitleInput').value = '';
-  document.getElementById('pasteCommentInput').value = '';
-  document.getElementById('pastePreviewBox').innerHTML =
-    '<div style="color:var(--muted);font-size:0.82rem;padding:24px;text-align:center">Paste a link and click <b>Load Preview</b> to watch &amp; splice it right here.</div>';
-  initPasteStudioRows();
-});
 
 function readSplicesFrom(container) {
   return [...container.querySelectorAll('.splice-row')].map((row, idx) => {
@@ -340,6 +625,7 @@ function readSplicesFrom(container) {
       id: `sp_${idx + 1}`,
       start,
       end,
+      role: row.querySelector('.sp-role')?.value || 'main',
       note: row.querySelector('.sp-note')?.value.trim() || '',
     };
   });
@@ -349,121 +635,534 @@ function readLinesFrom(container) {
   return [...container.querySelectorAll('.line-row')]
     .map((row, idx) => ({
       speaker: `speaker_${idx + 1}`,
+      targetSplice: row.querySelector('.ln-splice')?.value || 'all',
+      atSec: row.querySelector('.ln-at')?.value?.trim() ? parseTimeSec(row.querySelector('.ln-at').value) : undefined,
       preset: row.querySelector('.ln-preset').value,
       text: row.querySelector('.ln-text').value.trim(),
     }))
     .filter((l) => l.text);
 }
 
-async function savePastedLink(destination) {
-  const urlEl = document.getElementById('pasteUrlInput');
-  const url = urlEl.value.trim();
-  if (!url) return showToast('Paste a URL first!');
+// ---------------- FULL SEPARATE STUDIO WORKSPACE ----------------
+function normalizeItemForStudio(item) {
+  const clone = JSON.parse(JSON.stringify(item));
+  clone.mediaType = clone.mediaType || 'video';
+  clone.formatTarget = clone.formatTarget || 'both';
+  clone.revealMode = clone.revealMode || (clone.mediaType === 'video' ? 'video_clip' : 'crop_reveal');
+  clone.archetype = clone.archetype || modeHumors()[0]?.id || (langMode === 'ph' ? 'pinoy_kanto_random' : 'surreal_non_sequitur');
+  clone.reactionCutaway = clone.reactionCutaway || 'none';
+  clone.cutawayPlacement = clone.cutawayPlacement || 'after_punchline';
+  clone.transitionStyle = clone.transitionStyle || (langMode === 'ph' ? 'hard_cut' : 'smpte_static');
+  clone.captionStyle = clone.captionStyle || (langMode === 'ph' ? 'pinoy_bold_stroke' : 'caldruki_clean');
+  clone.cropMode = clone.cropMode || 'full';
+  clone.fxTags = Array.isArray(clone.fxTags) ? clone.fxTags : [];
+  clone.sfxTags = Array.isArray(clone.sfxTags) ? clone.sfxTags : [];
+  clone.playbackRate = Number(clone.playbackRate || 1);
+  clone.userComment = clone.userComment || '';
 
-  const splices = readSplicesFrom(document.getElementById('pasteSplicesList'));
-  const lines = readLinesFrom(document.getElementById('pasteLinesList'));
-  const payload = {
-    url,
+  if (clone.mediaType === 'video') {
+    clone.splices =
+      Array.isArray(clone.splices) && clone.splices.length
+        ? clone.splices.map((s, idx) => ({
+            id: s.id || `sp_${idx + 1}`,
+            start: Number(s.start || 0),
+            end: Math.max(Number(s.start || 0) + 1, Number(s.end || 15)),
+            role: s.role || 'main',
+            note: s.note || '',
+          }))
+        : [{ id: 'sp_1', start: Number(clone.clipStart || 0), end: Number(clone.clipEnd || 15), role: 'main', note: '' }];
+  } else {
+    clone.splices = Array.isArray(clone.splices) ? clone.splices : [];
+  }
+
+  clone.lines =
+    Array.isArray(clone.lines) && clone.lines.length
+      ? clone.lines.map((l) => ({
+          speaker: l.speaker || 'speaker_1',
+          targetSplice: l.targetSplice || 'all',
+          atSec: l.atSec,
+          preset: l.preset || 'narrator_deadpan',
+          text: l.text || '',
+        }))
+      : [{ speaker: 'setup', targetSplice: 'all', preset: 'narrator_deadpan', text: '' }];
+
+  return clone;
+}
+
+function createBlankLinkDraft(url = '') {
+  return normalizeItemForStudio({
+    id: '',
+    platform: 'video',
+    subsource: 'Pasted Link',
+    mediaType: 'video',
+    videoProvider: 'external',
+    mediaUrl: url,
+    sourceUrl: url,
+    title: '',
     langMode,
-    destination,
-    title: document.getElementById('pasteTitleInput').value.trim(),
-    archetype: document.getElementById('pasteArchetypeSelect').value,
-    revealMode: document.getElementById('pasteRevealSelect').value,
-    formatTarget: document.getElementById('pasteFormatSelect').value,
-    reactionCutaway: document.getElementById('pasteCutawaySelect').value,
-    userComment: document.getElementById('pasteCommentInput').value.trim(),
-    splices,
-    lines,
+    addedByLink: true,
+    splices: [{ id: 'sp_1', start: 0, end: 15, role: 'main', note: '' }],
+    lines: [{ speaker: 'setup', targetSplice: 'all', preset: 'narrator_deadpan', text: '' }],
+  });
+}
+
+function openItemInStudio(item, sourceKind = 'queue') {
+  studioDraft = {
+    item: normalizeItemForStudio(item),
+    sourceKind,
+    originalId: item.id || null,
+    aspectPreview: item.formatTarget === '9:16' ? '9:16' : item.formatTarget === '16:9' ? '16:9' : 'orig',
+    cropZone: 'full',
+    activeSpliceIdx: 0,
+    subtab: 'clip',
+    playbackRate: Number(item.playbackRate || 1),
+    dirty: false,
+  };
+  switchTab('studio');
+}
+
+function ensureStudioDraft() {
+  if (!studioDraft) {
+    const first = modeQueue()[0] || modeApproved()[0] || modeDeclined()[0];
+    if (first) {
+      const sk = modeQueue().some((x) => x.id === first.id)
+        ? 'queue'
+        : modeApproved().some((x) => x.id === first.id)
+        ? 'approved'
+        : 'declined';
+      studioDraft = {
+        item: normalizeItemForStudio(first),
+        sourceKind: sk,
+        originalId: first.id,
+        aspectPreview: 'orig',
+        cropZone: 'full',
+        activeSpliceIdx: 0,
+        subtab: 'clip',
+        playbackRate: Number(first.playbackRate || 1),
+        dirty: false,
+      };
+    } else {
+      studioDraft = {
+        item: createBlankLinkDraft(''),
+        sourceKind: 'new_link',
+        originalId: null,
+        aspectPreview: 'orig',
+        cropZone: 'full',
+        activeSpliceIdx: 0,
+        subtab: 'clip',
+        playbackRate: 1,
+        dirty: false,
+      };
+    }
+  }
+}
+
+function previewLineSpeech(preset, text) {
+  if (!text) return showToast('Write a line first to preview voice.');
+  if (!('speechSynthesis' in window)) return showToast('Browser speech preview not supported here.');
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const tuning = {
+    narrator_deadpan: { pitch: 0.9, rate: 0.96 },
+    squeaky_kid: { pitch: 1.65, rate: 1.15 },
+    booming_chad: { pitch: 0.6, rate: 0.88 },
+    unhinged_scream: { pitch: 1.45, rate: 1.3 },
+    creepy_whisper: { pitch: 0.75, rate: 0.78 },
+    slowed_punchline: { pitch: 0.7, rate: 0.75 },
+    phone_radio: { pitch: 1.1, rate: 1.1 },
+  }[preset] || { pitch: 1.0, rate: 1.0 };
+  u.pitch = tuning.pitch;
+  u.rate = tuning.rate;
+  window.speechSynthesis.speak(u);
+  showToast(`🔊 Auditioning ${preset}...`);
+}
+
+function computeTotalCutSeconds(splices) {
+  return (splices || []).reduce((sum, s) => sum + Math.max(1, Number(s.end || 0) - Number(s.start || 0)), 0);
+}
+
+function renderStudioTab() {
+  ensureStudioDraft();
+  const it = studioDraft.item;
+  const isPh = langMode === 'ph';
+  const humors = modeHumors();
+  const styles = isPh
+    ? ['video_clip', 'pinoy_fast_cut', 'pinoy_subtitled_clip', 'pinoy_reaction_duet', 'split_screen_reaction']
+    : ['crop_reveal', 'comment_chain', 'text_reveal', 'cursed_cutaway', 'video_clip', 'split_screen_reaction'];
+
+  const listForNav =
+    studioDraft.sourceKind === 'queue'
+      ? modeQueue()
+      : studioDraft.sourceKind === 'approved'
+      ? modeApproved()
+      : studioDraft.sourceKind === 'declined'
+      ? modeDeclined()
+      : [];
+  const navIdx = listForNav.findIndex((x) => x.id === studioDraft.originalId);
+
+  const aspectCls =
+    studioDraft.aspectPreview === '9:16'
+      ? 'aspect-9x16'
+      : studioDraft.aspectPreview === '16:9'
+      ? 'aspect-16x9'
+      : '';
+  const cropCls =
+    it.mediaType === 'image' && studioDraft.cropZone === 'top'
+      ? 'crop-top'
+      : it.mediaType === 'image' && studioDraft.cropZone === 'bottom'
+      ? 'crop-bottom'
+      : '';
+
+  const totalSec = it.mediaType === 'video' ? computeTotalCutSeconds(it.splices) : 0;
+  const timelineMax = Math.max(
+    Number(it.durationSec || 60),
+    ...((it.splices || []).map((s) => Number(s.end || 0)) || [30])
+  );
+
+  const timelineBlocksHtml =
+    it.mediaType === 'video'
+      ? (it.splices || [])
+          .map((sp, i) => {
+            const left = Math.min(98, (sp.start / timelineMax) * 100);
+            const width = Math.max(4, ((sp.end - sp.start) / timelineMax) * 100);
+            return `<div class="timeline-block ${i === studioDraft.activeSpliceIdx ? 'active-block' : ''}" data-sp-idx="${i}" style="left:${left.toFixed(1)}%;width:${Math.min(100 - left, width).toFixed(1)}%" title="${esc(sp.note || `Splice #${i + 1}`)}">#${i + 1}</div>`;
+          })
+          .join('')
+      : '';
+
+  const spliceRowsHtml = (it.splices || [])
+    .map((sp, idx) => {
+      const dur = Math.max(1, Math.round(sp.end - sp.start));
+      return `
+        <div class="studio-splice-row ${idx === studioDraft.activeSpliceIdx ? 'active-sp' : ''}" data-sp-idx="${idx}">
+          <span class="sp-badge st-select-sp" title="Click to select for Set Start / Set End">#${idx + 1}</span>
+          <input type="text" class="sp-start splice-time" value="${esc(formatTimeSec(sp.start))}" title="Start" />
+          <span style="text-align:center;color:var(--muted)">→</span>
+          <input type="text" class="sp-end splice-time" value="${esc(formatTimeSec(sp.end))}" title="End" />
+          <select class="sp-role" title="Splice role in edit">
+            ${SPLICE_ROLES.map((r) => `<option value="${r}" ${sp.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+          </select>
+          <input type="text" class="sp-note" value="${esc(sp.note || '')}" placeholder="Cut label (${dur}s)..." />
+          <button type="button" class="btn btn-sm st-sp-play" title="Preview splice">▶</button>
+          <button type="button" class="btn btn-sm st-sp-dup" title="Duplicate splice">⧉</button>
+          <button type="button" class="btn btn-sm st-sp-del" title="Delete splice">×</button>
+        </div>`;
+    })
+    .join('');
+
+  const quickChips = (isPh ? QUICK_COMMENTS_PH : QUICK_COMMENTS_EN)
+    .map((c) => `<button type="button" class="prompt-chip st-add-chip" data-chip="${esc(c)}">+ ${esc(c)}</button>`)
+    .join('');
+
+  const spliceSelectOpts = ['all', 'intro', ...(it.splices || []).map((_, i) => `sp_${i + 1}`)];
+  const linesHtml = (it.lines || [])
+    .map(
+      (ln, idx) => `
+      <div class="studio-line-row" data-ln-idx="${idx}">
+        <select class="ln-splice" title="Attach to splice">
+          ${spliceSelectOpts.map((s) => `<option value="${s}" ${ln.targetSplice === s ? 'selected' : ''}>${s === 'all' ? 'All / Main' : s === 'intro' ? 'Hook Intro' : `Splice #${s.replace('sp_', '')}`}</option>`).join('')}
+        </select>
+        <select class="ln-preset">
+          ${PRESETS.map((p) => `<option value="${p}" ${ln.preset === p ? 'selected' : ''}>${p}</option>`).join('')}
+        </select>
+        <input type="text" class="ln-text" value="${esc(ln.text)}" placeholder="Spoken voiceover or big on-screen caption..." />
+        <button type="button" class="btn btn-sm st-ln-speak" title="Test Voice Preview">🔊</button>
+        <button type="button" class="btn btn-sm st-ln-up" title="Move Up">↑</button>
+        <button type="button" class="btn btn-sm st-ln-down" title="Move Down">↓</button>
+        <button type="button" class="btn btn-sm st-ln-del" title="Remove Line">×</button>
+      </div>`
+    )
+    .join('');
+
+  const sourceBadgeMap = {
+    queue: 'QUEUE ITEM',
+    approved: `APPROVED · EPISODE ${currentTrack().activeEpisode?.number || 1}`,
+    declined: 'DECLINED ITEM',
+    new_link: 'NEW / PASTED LINK',
   };
 
-  const btn = document.getElementById(
-    destination === 'approved' ? 'pasteApproveBtn' : 'pasteQueueBtn'
-  );
-  const quickBtn = document.getElementById('pasteQuickApproveBtn');
-  btn.disabled = true;
-  quickBtn.disabled = true;
-  try {
-    const res = await fetch('/api/add-link', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Failed to save link');
+  return `
+    <div class="studio-shell" id="studioShell">
+      <div class="studio-topbar">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="pill">${esc(sourceBadgeMap[studioDraft.sourceKind] || 'STUDIO')}</span>
+          <span class="pill p-${esc(it.platform)}">${esc(it.platform)} · ${esc(it.subsource || '')}</span>
+          ${it.mediaType === 'video' ? `<span class="pill video">Total Output: ${totalSec}s (${(it.splices || []).length} cut${(it.splices || []).length === 1 ? '' : 's'})</span>` : ''}
+          ${studioDraft.dirty ? '<span class="ep-save-state unsaved">Unsaved Studio Edits ●</span>' : ''}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          ${
+            listForNav.length > 1
+              ? `<button type="button" class="btn btn-sm" id="stPrevItemBtn" ${navIdx <= 0 ? 'disabled' : ''}>← Prev</button>
+                 <span style="font-size:0.75rem;color:var(--muted)">${navIdx + 1} / ${listForNav.length}</span>
+                 <button type="button" class="btn btn-sm" id="stNextItemBtn" ${navIdx < 0 || navIdx >= listForNav.length - 1 ? 'disabled' : ''}>Next →</button>`
+              : ''
+          }
+          <button type="button" class="btn btn-sm" id="stNewBlankBtn">+ New Link</button>
+        </div>
+      </div>
 
-    document.getElementById('pasteResetBtn').click();
-    if (destination === 'approved') {
-      if (langMode === 'ph') state.approvedPinoy = [data.item, ...(state.approvedPinoy || []).filter((x) => x.id !== data.item.id)];
-      else state.approved = [data.item, ...(state.approved || []).filter((x) => x.id !== data.item.id)];
-      showToast(`Saved link (${splices.length} splice${splices.length > 1 ? 's' : ''}) to Approved ✓`);
-    } else {
-      state.queue = [data.item, ...(state.queue || []).filter((x) => x.id !== data.item.id)];
-      showToast('Added link to Review Queue ✓');
+      <div class="studio-url-bar">
+        <input id="stUrlInput" type="url" value="${esc(it.mediaUrl || it.sourceUrl || '')}" placeholder="Paste any YouTube / TikTok / Facebook / IG / X / direct MP4 or Image URL..." />
+        <button type="button" id="stInspectBtn" class="btn btn-sm">Load Preview 🔍</button>
+        ${it.sourceUrl ? `<a class="btn btn-sm" href="${esc(it.sourceUrl)}" target="_blank">Open Source ↗</a>` : '<span></span>'}
+        <select id="stMediaTypeSel" style="width:auto">
+          <option value="video" ${it.mediaType === 'video' ? 'selected' : ''}>Video Mode</option>
+          <option value="image" ${it.mediaType === 'image' ? 'selected' : ''}>Image Mode</option>
+        </select>
+      </div>
+
+      <div class="studio-grid">
+        <!-- LEFT VISUAL STAGE -->
+        <div class="studio-stage">
+          <div class="stage-toolbar">
+            <div class="seg-group" title="Simulate target video frame">
+              <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === 'orig' ? 'active' : ''}" data-aspect="orig">Original</button>
+              <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === '9:16' ? 'active' : ''}" data-aspect="9:16">9:16 Reels</button>
+              <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === '16:9' ? 'active' : ''}" data-aspect="16:9">16:9 Comp</button>
+            </div>
+            ${
+              it.mediaType === 'image'
+                ? `<div class="seg-group" title="Simulate Crop-Reveal">
+                    <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'full' ? 'active' : ''}" data-crop="full">Full Card</button>
+                    <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'top' ? 'active' : ''}" data-crop="top">Top Setup</button>
+                    <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'bottom' ? 'active' : ''}" data-crop="bottom">Bottom Punch</button>
+                  </div>`
+                : `<div class="seg-group" title="Preview Speed">
+                    ${[0.75, 1, 1.25, 1.5, 2].map((r) => `<button type="button" class="seg-btn st-rate ${studioDraft.playbackRate === r ? 'active' : ''}" data-rate="${r}">${r}x</button>`).join('')}
+                  </div>`
+            }
+          </div>
+
+          <div class="stage-canvas-wrap">
+            <div class="stage-frame ${aspectCls} ${cropCls}" id="studioPlayerFrame">
+              ${
+                it.mediaUrl
+                  ? renderPlayerHtml(it, it.mediaUrl, it.title, 'studioMediaEl')
+                  : '<div style="color:var(--muted);padding:40px;text-align:center;font-size:0.86rem">Paste any URL above or pick a meme/video card to load it in the Studio stage.</div>'
+              }
+              <div class="safe-zone-guide">
+                <div class="safe-zone-top"></div>
+                <div class="safe-zone-bottom"></div>
+              </div>
+              ${it.reactionCutaway && it.reactionCutaway !== 'none' ? `<div class="cutaway-pip-badge">Cutaway: ${esc(it.reactionCutaway)} (${esc(it.cutawayPlacement)})</div>` : ''}
+            </div>
+          </div>
+
+          ${
+            it.mediaType === 'video'
+              ? `<div class="timeline-panel">
+                  <div class="timeline-head">
+                    <span>✂️ Active Splice: <b>#${studioDraft.activeSpliceIdx + 1}</b></span>
+                    <span id="studioClockLabel">${it.videoProvider === 'direct_mp4' ? 'Playhead: 0:00' : 'Use Jump / Timestamps'}</span>
+                  </div>
+                  <div class="timeline-track" id="studioTimelineTrack">${timelineBlocksHtml}</div>
+                  <div class="timeline-controls">
+                    <button type="button" class="btn btn-sm" id="stMarkStartBtn">[ Set Start ]</button>
+                    <button type="button" class="btn btn-sm" id="stMarkEndBtn">[ Set End ]</button>
+                    <button type="button" class="btn btn-sm" id="stJumpActiveBtn">▶ Play Splice #${studioDraft.activeSpliceIdx + 1}</button>
+                    <button type="button" class="btn btn-sm" id="stSplitSpliceBtn">⫶ Split Active x2</button>
+                  </div>
+                </div>`
+              : `<div class="timeline-panel">
+                  <div class="timeline-head">
+                    <span>🖼️ Image Reveal Mode: <b>${esc(it.revealMode)}</b></span>
+                    <span>Transition: <b>${esc(it.transitionStyle)}</b></span>
+                  </div>
+                  <p style="margin:0;font-size:0.75rem;color:var(--muted)">Use <b>Top Setup / Bottom Punch</b> above to verify progressive crop reveals, and attach voice lines in the Voice &amp; Script tab.</p>
+                </div>`
+          }
+        </div>
+
+        <!-- RIGHT INSPECTOR -->
+        <div class="studio-inspector">
+          <div class="studio-subtabs">
+            <button type="button" class="subtab ${studioDraft.subtab === 'clip' ? 'active' : ''}" data-subtab="clip">✂️ Clip &amp; Splices</button>
+            <button type="button" class="subtab ${studioDraft.subtab === 'fx' ? 'active' : ''}" data-subtab="fx">🎨 Edit, FX &amp; Prompt</button>
+            <button type="button" class="subtab ${studioDraft.subtab === 'voice' ? 'active' : ''}" data-subtab="voice">🎙️ Voice &amp; Script (${(it.lines || []).length})</button>
+          </div>
+
+          <!-- SUBTAB 1: CLIP & SPLICES -->
+          <div class="${studioDraft.subtab === 'clip' ? '' : 'hidden'}" id="stPaneClip">
+            <label class="field" style="margin-bottom:10px">Clip / Episode Entry Title
+              <input id="stTitleInput" type="text" value="${esc(it.title || '')}" placeholder="Give this clip a descriptive title..." />
+            </label>
+
+            <div class="fields">
+              <label class="field">${isPh ? 'Pinoy Humor Style' : 'Humor Archetype'}
+                <select id="stArchetypeSel">
+                  ${humors.map((h) => `<option value="${esc(h.id)}" ${it.archetype === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field">Edit Style
+                <select id="stRevealSel">
+                  ${styles.map((r) => `<option value="${r}" ${it.revealMode === r ? 'selected' : ''}>${r}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field">Target Format
+                <select id="stFormatSel">
+                  ${['both', '9:16', '16:9'].map((f) => `<option value="${f}" ${it.formatTarget === f ? 'selected' : ''}>${f}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+
+            ${
+              it.mediaType === 'video'
+                ? `<div class="splices-section" style="margin-top:8px">
+                    <div class="section-head">
+                      <span>✂️ Multi-Splice Cut List (click # to target Mark In/Out)</span>
+                      <button type="button" id="stAddSpliceBtn" class="btn btn-sm">+ Add Splice</button>
+                    </div>
+                    <div id="stSplicesList" class="splices-list">${spliceRowsHtml}</div>
+                  </div>`
+                : `<div class="panel" style="margin-top:8px;margin-bottom:0">
+                    <h3 style="margin:0 0 6px;font-size:0.9rem">Image Crop &amp; Reveal Framing</h3>
+                    <div class="fields" style="margin-bottom:0">
+                      <label class="field">Crop Framing
+                        <select id="stCropModeSel">
+                          ${['full', 'top_setup_then_bottom', 'center_punch_zoom', 'blur_pad_9x16'].map((c) => `<option value="${c}" ${it.cropMode === c ? 'selected' : ''}>${c}</option>`).join('')}
+                        </select>
+                      </label>
+                    </div>
+                  </div>`
+            }
+          </div>
+
+          <!-- SUBTAB 2: EDIT, FX & DIRECTION -->
+          <div class="${studioDraft.subtab === 'fx' ? '' : 'hidden'}" id="stPaneFx">
+            <div class="fields">
+              <label class="field">Transition Style
+                <select id="stTransitionSel">
+                  ${TRANSITIONS.map((t) => `<option value="${t}" ${it.transitionStyle === t ? 'selected' : ''}>${t}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field">Caption Style
+                <select id="stCaptionSel">
+                  ${CAPTION_STYLES.map((c) => `<option value="${c}" ${it.captionStyle === c ? 'selected' : ''}>${c}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field">Reaction Cutaway
+                <select id="stCutawaySel">
+                  ${['none', 'elon_stare', 'uncanny_cat', 'stretched_mouth', 'blind_sage', 'bishop_piece'].map((c) => `<option value="${c}" ${it.reactionCutaway === c ? 'selected' : ''}>${c}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field">Cutaway Placement
+                <select id="stCutawayPlaceSel">
+                  ${['after_punchline', 'pip_corner', 'split_screen', 'mid_reaction'].map((p) => `<option value="${p}" ${it.cutawayPlacement === p ? 'selected' : ''}>${p}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+
+            <div style="margin-bottom:10px">
+              <div class="section-head"><span>🎥 Visual FX &amp; Pacing Flags</span></div>
+              <div class="tag-cloud" id="stFxCloud">
+                ${VISUAL_FX_TAGS.map((t) => `<span class="toggle-pill st-fx-pill ${it.fxTags.includes(t) ? 'active' : ''}" data-tag="${t}">${t}</span>`).join('')}
+              </div>
+            </div>
+
+            <div style="margin-bottom:10px">
+              <div class="section-head"><span>🔊 Sound Effects Pack</span></div>
+              <div class="tag-cloud" id="stSfxCloud">
+                ${SFX_TAGS.map((t) => `<span class="toggle-pill st-sfx-pill ${it.sfxTags.includes(t) ? 'active' : ''}" data-tag="${t}">${t}</span>`).join('')}
+              </div>
+            </div>
+
+            <div class="comment-box" style="margin-bottom:0">
+              <label class="field">💬 Comment / Director Instructions for Antigravity Editor
+                <textarea id="stCommentInput" rows="3" placeholder="Tell the editor exactly how to cut, zoom, caption, or react to this clip...">${esc(it.userComment || '')}</textarea>
+              </label>
+              <div class="tag-cloud" style="margin-top:6px">${quickChips}</div>
+            </div>
+          </div>
+
+          <!-- SUBTAB 3: VOICE & SCRIPT -->
+          <div class="${studioDraft.subtab === 'voice' ? '' : 'hidden'}" id="stPaneVoice">
+            <div class="section-head">
+              <span>🎙️ Dialogue, Narration &amp; Voice Synthesis Lines</span>
+              <div style="display:flex;gap:6px">
+                <button type="button" id="stAutoLineBtn" class="btn btn-sm">✨ Auto Hook</button>
+                <button type="button" id="stAddLineBtn" class="btn btn-sm">+ Add Line</button>
+              </div>
+            </div>
+            <div id="stLinesList" class="lines">${linesHtml}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="studio-footer">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-sm" id="stBackBtn">← Back to ${esc(studioDraft.sourceKind === 'new_link' ? 'Queue' : studioDraft.sourceKind)}</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${studioDraft.sourceKind !== 'approved' ? `<button type="button" class="btn btn-sm" id="stSaveQueueBtn">${studioDraft.sourceKind === 'new_link' ? '+ Send to Queue' : 'Save In Queue 💾'}</button>` : ''}
+          ${studioDraft.sourceKind !== 'declined' ? `<button type="button" class="btn btn-decline btn-sm" id="stDeclineBtn">Decline ✕</button>` : `<button type="button" class="btn btn-sm" id="stSaveDeclinedBtn">Save Declined Edits 💾</button>`}
+          ${studioDraft.sourceKind === 'approved' ? `<button type="button" class="btn btn-approve" id="stSaveApprovedBtn">Save Episode Clip Edits ✓</button>` : `<button type="button" class="btn btn-approve" id="stApproveBtn">Save &amp; Approve to Episode ${currentTrack().activeEpisode?.number || 1} ✓</button>`}
+        </div>
+      </div>
+    </div>`;
+}
+
+function syncStudioDraftFromDom() {
+  if (!studioDraft) return;
+  const shell = document.getElementById('studioShell');
+  if (!shell) return;
+  const it = studioDraft.item;
+  const titleEl = document.getElementById('stTitleInput');
+  if (titleEl) it.title = titleEl.value.trim();
+  const urlEl = document.getElementById('stUrlInput');
+  if (urlEl && urlEl.value.trim()) {
+    it.mediaUrl = urlEl.value.trim();
+    it.sourceUrl = it.sourceUrl || urlEl.value.trim();
+  }
+  const archEl = document.getElementById('stArchetypeSel');
+  if (archEl) it.archetype = archEl.value;
+  const revEl = document.getElementById('stRevealSel');
+  if (revEl) it.revealMode = revEl.value;
+  const fmtEl = document.getElementById('stFormatSel');
+  if (fmtEl) it.formatTarget = fmtEl.value;
+  const cropEl = document.getElementById('stCropModeSel');
+  if (cropEl) it.cropMode = cropEl.value;
+  const transEl = document.getElementById('stTransitionSel');
+  if (transEl) it.transitionStyle = transEl.value;
+  const capEl = document.getElementById('stCaptionSel');
+  if (capEl) it.captionStyle = capEl.value;
+  const cutEl = document.getElementById('stCutawaySel');
+  if (cutEl) it.reactionCutaway = cutEl.value;
+  const placeEl = document.getElementById('stCutawayPlaceSel');
+  if (placeEl) it.cutawayPlacement = placeEl.value;
+  const comEl = document.getElementById('stCommentInput');
+  if (comEl) it.userComment = comEl.value.trim();
+  const splicesList = document.getElementById('stSplicesList');
+  if (splicesList && it.mediaType === 'video') {
+    it.splices = readSplicesFrom(splicesList);
+    if (it.splices.length) {
+      it.clipStart = it.splices[0].start;
+      it.clipEnd = it.splices[0].end;
     }
-    updateTabCounts();
-    render();
-  } catch (err) {
-    showToast(`Link error: ${err.message}`);
-  } finally {
-    btn.disabled = false;
-    quickBtn.disabled = false;
   }
+  const linesList = document.getElementById('stLinesList');
+  if (linesList) it.lines = readLinesFrom(linesList);
+  it.playbackRate = studioDraft.playbackRate;
 }
 
-document.getElementById('pasteApproveBtn').addEventListener('click', () => savePastedLink('approved'));
-document.getElementById('pasteQuickApproveBtn').addEventListener('click', () => savePastedLink('approved'));
-document.getElementById('pasteQueueBtn').addEventListener('click', () => savePastedLink('queue'));
-
-function jumpPlayerTo(container, startSec) {
-  const iframe = container.querySelector('iframe');
-  const video = container.querySelector('video');
-  if (iframe) {
-    const base = iframe.src.split('?')[0];
-    iframe.src = base.includes('tiktok.com') ? base : `${base}?start=${Math.floor(startSec)}&autoplay=1`;
-  } else if (video) {
-    video.currentTime = startSec;
-    video.play();
-  }
+function attachVideoClockIfAvailable() {
+  if (videoClockTimer) clearInterval(videoClockTimer);
+  const vid = document.getElementById('studioMediaEl');
+  if (!vid || vid.tagName !== 'VIDEO') return;
+  vid.playbackRate = studioDraft?.playbackRate || 1;
+  videoClockTimer = setInterval(() => {
+    const lbl = document.getElementById('studioClockLabel');
+    if (!lbl || !document.body.contains(vid)) {
+      clearInterval(videoClockTimer);
+      return;
+    }
+    const cur = formatClock(vid.currentTime || 0);
+    const tot = Number.isFinite(vid.duration) ? formatClock(vid.duration) : '?:??';
+    lbl.textContent = `Playhead: ${cur} / ${tot}`;
+  }, 250);
 }
 
-document.getElementById('modeEnBtn').addEventListener('click', () => {
-  langMode = 'en';
-  localStorage.setItem('memehunter_lang_mode', 'en');
-  applyModeChrome();
-  render();
-});
-
-document.getElementById('modePhBtn').addEventListener('click', () => {
-  langMode = 'ph';
-  localStorage.setItem('memehunter_lang_mode', 'ph');
-  applyModeChrome();
-  render();
-});
-
-document.getElementById('platformChips').addEventListener('change', (e) => {
-  const label = e.target.closest('.chip');
-  if (label) label.classList.toggle('active', e.target.checked);
-});
-
-async function loadState() {
-  const res = await fetch('/api/state');
-  state = await res.json();
-
-  const warn = document.getElementById('cloudWarn');
-  if (state.storageMode === 'readonly-cloud') {
-    warn.classList.remove('hidden');
-    warn.className = 'alert';
-    warn.innerHTML =
-      '<b>Vercel storage notice:</b> Set <code>GITHUB_TOKEN</code> in Vercel Environment Variables to persist approvals, declined items &amp; pasted links.';
-  } else {
-    warn.classList.add('hidden');
-  }
-
-  updateSyncBadge();
-  applyModeChrome();
-  render();
-}
-
+// ---------------- RENDER CARDS & TABS ----------------
 function renderCardMedia(item) {
   const playerHtml = renderPlayerHtml(item, item.mediaUrl, item.title);
   if (item.mediaType !== 'video') {
@@ -494,19 +1193,19 @@ function renderMemeCard(item, tabKind) {
   const humorsList = modeHumors();
   const linesHtml = (item.lines || []).map((ln) => buildLineRowHtml(ln)).join('');
 
-  let actionButtons = '';
+  let actionButtons = `<button type="button" class="btn btn-primary btn-sm do-open-studio">Open in Studio 🎛️</button>`;
   if (tabKind === 'queue') {
-    actionButtons = `
-      <button type="button" class="btn btn-sm add-line">+ Add ${isPh ? 'Note/Line' : 'Voice Line'}</button>
+    actionButtons += `
+      <button type="button" class="btn btn-sm add-line">+ Line</button>
       <button type="button" class="btn btn-decline do-decline">Decline ✕</button>
       <button type="button" class="btn btn-approve do-approve">Approve ${isPh ? 'Pinoy Clip' : 'for Edit'} ✓</button>`;
   } else if (tabKind === 'approved') {
-    actionButtons = `
-      <button type="button" class="btn btn-sm add-line">+ Add ${isPh ? 'Note/Line' : 'Voice Line'}</button>
+    actionButtons += `
+      <button type="button" class="btn btn-sm add-line">+ Line</button>
       <button type="button" class="btn btn-approve btn-sm do-save-approved">Save Edits ✓</button>
       <button type="button" class="btn btn-decline btn-sm do-remove">Remove</button>`;
   } else {
-    actionButtons = `
+    actionButtons += `
       <button type="button" class="btn btn-sm do-restore">Restore to Queue ↺</button>
       <button type="button" class="btn btn-approve btn-sm do-approve-declined">Approve Anyway ✓</button>
       <button type="button" class="btn btn-decline btn-sm do-delete-declined">Delete Permanently ✕</button>`;
@@ -517,10 +1216,11 @@ function renderMemeCard(item, tabKind) {
       ${renderCardMedia(item)}
       <div>
         <div class="meta">
-          <span class="pill ${item.mediaType === 'video' ? 'video' : ''}">${esc(item.mediaType.toUpperCase())}</span>
+          <span class="pill ${item.mediaType === 'video' ? 'video' : ''}">${esc((item.mediaType || 'video').toUpperCase())}</span>
           <span class="pill p-${esc(item.platform)}">${esc(item.platform)} · ${esc(item.subsource || '')}</span>
           ${item.addedByLink ? '<span class="pill">PASTED LINK</span>' : ''}
-          ${item.era === 'classic' ? '<span class="pill">OLD / CLASSIC</span>' : ''}
+          ${(item.fxTags || []).length ? `<span class="pill">FX: ${item.fxTags.length}</span>` : ''}
+          ${(item.sfxTags || []).length ? `<span class="pill">SFX: ${item.sfxTags.length}</span>` : ''}
           ${item.sourceUrl ? `<a href="${esc(item.sourceUrl)}" target="_blank" style="color:var(--muted);font-size:0.75rem;text-decoration:none">Open source ↗</a>` : ''}
         </div>
         <input type="text" class="title-edit f-title" value="${esc(item.title)}" />
@@ -534,10 +1234,10 @@ function renderMemeCard(item, tabKind) {
             <select class="f-reveal">
               ${
                 isPh
-                  ? ['video_clip', 'pinoy_fast_cut', 'pinoy_subtitled_clip', 'pinoy_reaction_duet']
+                  ? ['video_clip', 'pinoy_fast_cut', 'pinoy_subtitled_clip', 'pinoy_reaction_duet', 'split_screen_reaction']
                       .map((r) => `<option value="${r}" ${item.revealMode === r ? 'selected' : ''}>${r}</option>`)
                       .join('')
-                  : ['crop_reveal', 'comment_chain', 'text_reveal', 'cursed_cutaway', 'video_clip']
+                  : ['crop_reveal', 'comment_chain', 'text_reveal', 'cursed_cutaway', 'video_clip', 'split_screen_reaction']
                       .map((r) => `<option value="${r}" ${item.revealMode === r ? 'selected' : ''}>${r}</option>`)
                       .join('')
               }
@@ -561,7 +1261,7 @@ function renderMemeCard(item, tabKind) {
 
         <div class="comment-box">
           <label class="field">💬 Your Comment / Edit Instructions for Agent
-            <textarea class="f-user-comment" placeholder="Tell me what you want on this specific clip/img (e.g. 'zoom in on his face at 0:05', 'use screaming chipmunk voice', 'add Bisaya subtitle')...">${esc(item.userComment || '')}</textarea>
+            <textarea class="f-user-comment" placeholder="Tell me what you want on this specific clip/img...">${esc(item.userComment || '')}</textarea>
           </label>
         </div>
 
@@ -572,6 +1272,59 @@ function renderMemeCard(item, tabKind) {
         <div class="actions">${actionButtons}</div>
       </div>
     </div>`;
+}
+
+function renderEpisodesTab() {
+  const track = currentTrack();
+  const saved = [...(track.savedEpisodes || [])].sort((a, b) => b.number - a.number);
+  const active = track.activeEpisode;
+  const activeNum = active?.number || getNextEpNumClient(track);
+
+  const headerPanel = `
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <div>
+          <h2 style="margin:0 0 4px">${langMode === 'ph' ? '🇵🇭 Pinoy Episodes Archive' : '🇺🇸 EN Episodes Archive'}</h2>
+          <p style="margin:0">Active Draft: <b>Episode ${activeNum} - ${esc(active?.customSummary ? active.summary : generateLocalSummary(modeApproved()))}</b> (${modeApproved().length} clips, ${active?.saved ? 'Saved' : 'Unsaved'})</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-approve btn-sm" id="epTabSaveBtn">Save Active Episode 💾</button>
+          <button type="button" class="btn btn-sm" id="epTabNewBtn">+ Start New Episode</button>
+        </div>
+      </div>
+    </div>`;
+
+  if (!saved.length) {
+    return `${headerPanel}<div class="empty">No saved ${langMode === 'ph' ? 'Pinoy' : 'EN'} episodes yet. Approve clips and click <b>Save Episode 💾</b> to compile Episode 1!</div>`;
+  }
+
+  const cards = saved
+    .map((ep) => {
+      const isCurrent = active?.id === ep.id;
+      const previewTitles = (ep.items || []).slice(0, 4).map((x) => `• ${esc(x.title)}`).join('<br/>');
+      return `
+        <div class="episode-card ${isCurrent ? 'current-ep' : ''}" data-ep-id="${esc(ep.id)}">
+          <div>
+            <div class="meta">
+              <span class="pill">EPISODE ${ep.number}</span>
+              <span class="pill video">${ep.itemCount} clips · ${ep.spliceCount || ep.itemCount} splices</span>
+              ${isCurrent ? '<span class="ep-save-state saved">Active</span>' : ''}
+            </div>
+            <h3>${esc(ep.name)}</h3>
+            <div style="font-size:0.75rem;color:var(--muted);margin-bottom:8px">Saved ${esc(new Date(ep.savedAt || ep.updatedAt).toLocaleString())}</div>
+            <div style="font-size:0.78rem;color:var(--muted);line-height:1.45">${previewTitles || 'No clips recorded'}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm ep-load-btn">Load in Editor</button>
+            <button type="button" class="btn btn-sm ep-rename-btn">Rename</button>
+            <button type="button" class="btn btn-sm ep-export-btn">Export JSON</button>
+            <button type="button" class="btn btn-decline btn-sm ep-del-btn">Delete</button>
+          </div>
+        </div>`;
+    })
+    .join('');
+
+  return `${headerPanel}<div class="episodes-grid">${cards}</div>`;
 }
 
 function renderHumorsTab() {
@@ -649,7 +1402,19 @@ function renderHumorsTab() {
 }
 
 function render() {
+  const hero = document.getElementById('heroConsole');
+  hero.classList.toggle('hidden', activeTab === 'studio' || activeTab === 'episodes');
+
   const el = document.getElementById('content');
+  if (activeTab === 'studio') {
+    el.innerHTML = renderStudioTab();
+    attachVideoClockIfAvailable();
+    return;
+  }
+  if (activeTab === 'episodes') {
+    el.innerHTML = renderEpisodesTab();
+    return;
+  }
   if (activeTab === 'humors') {
     el.innerHTML = renderHumorsTab();
     return;
@@ -661,9 +1426,11 @@ function render() {
   let topBar = '';
   if (activeTab === 'approved') {
     const filename = isPh ? 'approved-pinoy.json' : 'approved-memes.json';
+    const track = currentTrack();
+    const epNum = track.activeEpisode?.number || getNextEpNumClient(track);
     topBar = `
-      <div class="alert ${isPh ? 'ph-note' : 'hidden'}" style="${isPh ? '' : 'display:none'}">
-        <b>Separate Pinoy Video Workflow:</b> Approved &amp; pasted Pinoy clips (including multi-splices &amp; edit comments) save directly to <code>data/approved-pinoy.json</code> for your second Antigravity conversation.
+      <div class="alert ${isPh ? 'ph-note' : ''}">
+        <b>Episode ${epNum} Compiler:</b> Everything here compiles into <b>Episode ${epNum} - ${esc(track.activeEpisode?.customSummary ? track.activeEpisode.summary : generateLocalSummary(items))}</b> (${isPh ? 'PH Pinoy' : 'EN'}). Click <b>Save Episode 💾</b> in the bar above when done!
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:12px">
         <button id="downloadApprovedBtn" class="btn btn-primary btn-sm">Download ${filename}</button>
@@ -678,10 +1445,10 @@ function render() {
   if (!items.length) {
     const emptyMsg =
       activeTab === 'queue'
-        ? `<b>${isPh ? 'Pinoy Vid' : 'EN Meme'} queue is empty.</b><br/>Click <b>${isPh ? 'Hunt Pinoy Vids' : 'Hunt Memes'}</b> or use the Paste Link Studio above.`
+        ? `<b>${isPh ? 'Pinoy Vid' : 'EN Meme'} queue is empty.</b><br/>Click <b>${isPh ? 'Hunt Pinoy Vids' : 'Hunt Memes'}</b> or drop a link above.`
         : activeTab === 'approved'
-        ? `No approved ${isPh ? 'Pinoy videos' : 'EN memes'} yet.`
-        : `No declined ${isPh ? 'Pinoy videos' : 'EN memes'} yet. Declined items appear here so you can double-check or restore them anytime.`;
+        ? `No approved ${isPh ? 'Pinoy videos' : 'EN memes'} in this episode yet. Approve from Review Queue or open 🎛️ Studio.`
+        : `No declined ${isPh ? 'Pinoy videos' : 'EN memes'} yet.`;
     el.innerHTML = topBar + `<div class="empty">${emptyMsg}</div>`;
     return;
   }
@@ -689,14 +1456,107 @@ function render() {
   el.innerHTML = topBar + items.map((it) => renderMemeCard(it, activeTab)).join('');
 }
 
+function switchTab(tabName) {
+  activeTab = tabName;
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
+  render();
+}
+
 document.querySelectorAll('.tab').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    activeTab = btn.dataset.tab;
-    render();
-  });
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
+
+// ---------------- MODE & TOP CONSOLE EVENTS ----------------
+document.getElementById('modeEnBtn').addEventListener('click', () => {
+  langMode = 'en';
+  studioDraft = null;
+  localStorage.setItem('memehunter_lang_mode', 'en');
+  applyModeChrome();
+  render();
+});
+
+document.getElementById('modePhBtn').addEventListener('click', () => {
+  langMode = 'ph';
+  studioDraft = null;
+  localStorage.setItem('memehunter_lang_mode', 'ph');
+  applyModeChrome();
+  render();
+});
+
+document.getElementById('platformChips').addEventListener('change', (e) => {
+  const label = e.target.closest('.chip');
+  if (label) label.classList.toggle('active', e.target.checked);
+});
+
+document.getElementById('quickOpenStudioBtn').addEventListener('click', async () => {
+  const url = document.getElementById('quickUrlInput').value.trim();
+  if (!url || !/^https?:\/\//i.test(url)) return showToast('Paste a valid http(s) URL first.');
+  studioDraft = {
+    item: createBlankLinkDraft(url),
+    sourceKind: 'new_link',
+    originalId: null,
+    aspectPreview: 'orig',
+    cropZone: 'full',
+    activeSpliceIdx: 0,
+    subtab: 'clip',
+    playbackRate: 1,
+    dirty: false,
+  };
+  document.getElementById('quickUrlInput').value = '';
+  switchTab('studio');
+  await inspectUrlIntoStudioDraft(url);
+});
+
+document.getElementById('quickSaveApprovedBtn').addEventListener('click', async () => {
+  const url = document.getElementById('quickUrlInput').value.trim();
+  if (!url || !/^https?:\/\//i.test(url)) return showToast('Paste a valid http(s) URL first.');
+  const btn = document.getElementById('quickSaveApprovedBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/add-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, langMode, destination: 'approved' }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Save failed');
+    document.getElementById('quickUrlInput').value = '';
+    if (langMode === 'ph') state.approvedPinoy = [data.item, ...(state.approvedPinoy || []).filter((x) => x.id !== data.item.id)];
+    else state.approved = [data.item, ...(state.approved || []).filter((x) => x.id !== data.item.id)];
+    if (data.episodes) state.episodes = data.episodes;
+    updateTabCounts();
+    render();
+    showToast('Saved link straight into current Episode ✓');
+  } catch (err) {
+    showToast(`Link error: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function inspectUrlIntoStudioDraft(url) {
+  if (!studioDraft) return;
+  try {
+    const res = await fetch('/api/add-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'inspect', url }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Inspect failed');
+    studioDraft.item = normalizeItemForStudio({
+      ...studioDraft.item,
+      ...data.meta,
+      mediaUrl: url,
+      sourceUrl: url,
+      title: studioDraft.item.title || data.detectedTitle || `Pasted ${data.meta.platform} find`,
+    });
+    render();
+    showToast('Studio loaded preview ✓');
+  } catch (err) {
+    showToast(`Preview error: ${err.message}`);
+  }
+}
 
 document.getElementById('huntBtn').addEventListener('click', async () => {
   const btn = document.getElementById('huntBtn');
@@ -747,6 +1607,7 @@ document.getElementById('huntBtn').addEventListener('click', async () => {
   }
 });
 
+// ---------------- STUDIO & CONTENT INTERACTIONS ----------------
 function collectCardEdits(card) {
   const splices = readSplicesFrom(card);
   const updates = {
@@ -767,6 +1628,462 @@ function collectCardEdits(card) {
 }
 
 document.getElementById('content').addEventListener('click', async (e) => {
+  // -------- STUDIO INTERACTIONS --------
+  if (e.target.closest('#studioShell')) {
+    const it = studioDraft.item;
+
+    if (e.target.id === 'stPrevItemBtn' || e.target.id === 'stNextItemBtn') {
+      syncStudioDraftFromDom();
+      const list =
+        studioDraft.sourceKind === 'queue'
+          ? modeQueue()
+          : studioDraft.sourceKind === 'approved'
+          ? modeApproved()
+          : modeDeclined();
+      const curIdx = list.findIndex((x) => x.id === studioDraft.originalId);
+      const nextIdx = e.target.id === 'stNextItemBtn' ? curIdx + 1 : curIdx - 1;
+      if (nextIdx >= 0 && nextIdx < list.length) {
+        openItemInStudio(list[nextIdx], studioDraft.sourceKind);
+      }
+      return;
+    }
+
+    if (e.target.id === 'stNewBlankBtn') {
+      studioDraft = {
+        item: createBlankLinkDraft(''),
+        sourceKind: 'new_link',
+        originalId: null,
+        aspectPreview: 'orig',
+        cropZone: 'full',
+        activeSpliceIdx: 0,
+        subtab: 'clip',
+        playbackRate: 1,
+        dirty: false,
+      };
+      render();
+      return;
+    }
+
+    if (e.target.id === 'stInspectBtn') {
+      syncStudioDraftFromDom();
+      const url = document.getElementById('stUrlInput').value.trim();
+      if (!url || !/^https?:\/\//i.test(url)) return showToast('Enter a valid http(s) URL');
+      await inspectUrlIntoStudioDraft(url);
+      return;
+    }
+
+    if (e.target.classList.contains('subtab')) {
+      syncStudioDraftFromDom();
+      studioDraft.subtab = e.target.dataset.subtab;
+      render();
+      return;
+    }
+
+    if (e.target.classList.contains('st-aspect')) {
+      syncStudioDraftFromDom();
+      studioDraft.aspectPreview = e.target.dataset.aspect;
+      render();
+      return;
+    }
+
+    if (e.target.classList.contains('st-crop')) {
+      syncStudioDraftFromDom();
+      studioDraft.cropZone = e.target.dataset.crop;
+      render();
+      return;
+    }
+
+    if (e.target.classList.contains('st-rate')) {
+      studioDraft.playbackRate = Number(e.target.dataset.rate || 1);
+      const vid = document.getElementById('studioMediaEl');
+      if (vid && vid.tagName === 'VIDEO') vid.playbackRate = studioDraft.playbackRate;
+      render();
+      return;
+    }
+
+    if (e.target.classList.contains('timeline-block')) {
+      syncStudioDraftFromDom();
+      const idx = Number(e.target.dataset.spIdx || 0);
+      studioDraft.activeSpliceIdx = idx;
+      render();
+      jumpPlayerTo(document.getElementById('studioPlayerFrame'), it.splices[idx]?.start || 0);
+      return;
+    }
+
+    if (e.target.classList.contains('st-select-sp')) {
+      syncStudioDraftFromDom();
+      studioDraft.activeSpliceIdx = Number(e.target.closest('.studio-splice-row').dataset.spIdx || 0);
+      render();
+      return;
+    }
+
+    if (e.target.id === 'stAddSpliceBtn') {
+      syncStudioDraftFromDom();
+      const last = it.splices[it.splices.length - 1];
+      const s = last ? last.end : 0;
+      it.splices.push({ id: `sp_${it.splices.length + 1}`, start: s, end: s + 10, role: 'punchline', note: '' });
+      studioDraft.activeSpliceIdx = it.splices.length - 1;
+      studioDraft.dirty = true;
+      render();
+      return;
+    }
+
+    if (e.target.id === 'stSplitSpliceBtn') {
+      syncStudioDraftFromDom();
+      const idx = studioDraft.activeSpliceIdx;
+      const sp = it.splices[idx];
+      if (!sp || sp.end - sp.start < 2) return showToast('Splice needs at least 2 seconds to split.');
+      const mid = Math.round((sp.start + sp.end) / 2);
+      const origEnd = sp.end;
+      sp.end = mid;
+      it.splices.splice(idx + 1, 0, { id: `sp_${it.splices.length + 1}`, start: mid, end: origEnd, role: sp.role || 'main', note: sp.note ? `${sp.note} (pt 2)` : '' });
+      studioDraft.dirty = true;
+      render();
+      showToast(`Split splice #${idx + 1} at ${formatTimeSec(mid)}s ✓`);
+      return;
+    }
+
+    if (e.target.id === 'stMarkStartBtn' || e.target.id === 'stMarkEndBtn') {
+      syncStudioDraftFromDom();
+      const vid = document.getElementById('studioMediaEl');
+      const idx = studioDraft.activeSpliceIdx;
+      const sp = it.splices[idx];
+      if (!sp) return;
+      if (vid && vid.tagName === 'VIDEO') {
+        const cur = Math.floor(vid.currentTime || 0);
+        if (e.target.id === 'stMarkStartBtn') {
+          sp.start = cur;
+          if (sp.end <= sp.start) sp.end = sp.start + 6;
+        } else {
+          sp.end = Math.max(sp.start + 1, cur);
+        }
+        studioDraft.dirty = true;
+        render();
+        showToast(`Updated Splice #${idx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})`);
+      } else {
+        showToast('For YouTube/TikTok embeds, type exact timestamps (e.g. 1:25) in the Splice inputs.');
+      }
+      return;
+    }
+
+    if (e.target.id === 'stJumpActiveBtn') {
+      syncStudioDraftFromDom();
+      const sp = it.splices[studioDraft.activeSpliceIdx];
+      if (sp) jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start);
+      return;
+    }
+
+    const stSpRow = e.target.closest('.studio-splice-row');
+    if (stSpRow) {
+      const idx = Number(stSpRow.dataset.spIdx || 0);
+      if (e.target.classList.contains('st-sp-play')) {
+        syncStudioDraftFromDom();
+        studioDraft.activeSpliceIdx = idx;
+        jumpPlayerTo(document.getElementById('studioPlayerFrame'), it.splices[idx]?.start || 0);
+        return;
+      }
+      if (e.target.classList.contains('st-sp-dup')) {
+        syncStudioDraftFromDom();
+        const src = it.splices[idx];
+        it.splices.splice(idx + 1, 0, { ...src, id: `sp_${it.splices.length + 1}`, start: src.end, end: src.end + (src.end - src.start) });
+        studioDraft.activeSpliceIdx = idx + 1;
+        studioDraft.dirty = true;
+        render();
+        return;
+      }
+      if (e.target.classList.contains('st-sp-del')) {
+        syncStudioDraftFromDom();
+        if (it.splices.length > 1) {
+          it.splices.splice(idx, 1);
+          studioDraft.activeSpliceIdx = Math.max(0, Math.min(studioDraft.activeSpliceIdx, it.splices.length - 1));
+          studioDraft.dirty = true;
+          render();
+        }
+        return;
+      }
+    }
+
+    if (e.target.classList.contains('st-fx-pill')) {
+      syncStudioDraftFromDom();
+      const tag = e.target.dataset.tag;
+      it.fxTags = it.fxTags.includes(tag) ? it.fxTags.filter((x) => x !== tag) : [...it.fxTags, tag];
+      studioDraft.dirty = true;
+      render();
+      return;
+    }
+    if (e.target.classList.contains('st-sfx-pill')) {
+      syncStudioDraftFromDom();
+      const tag = e.target.dataset.tag;
+      it.sfxTags = it.sfxTags.includes(tag) ? it.sfxTags.filter((x) => x !== tag) : [...it.sfxTags, tag];
+      studioDraft.dirty = true;
+      render();
+      return;
+    }
+    if (e.target.classList.contains('st-add-chip')) {
+      const chip = e.target.dataset.chip;
+      const comEl = document.getElementById('stCommentInput');
+      if (comEl) {
+        comEl.value = comEl.value.trim() ? `${comEl.value.trim()}; ${chip}` : chip;
+        studioDraft.item.userComment = comEl.value.trim();
+        studioDraft.dirty = true;
+      }
+      return;
+    }
+
+    if (e.target.id === 'stAddLineBtn') {
+      syncStudioDraftFromDom();
+      it.lines.push({ speaker: `speaker_${it.lines.length + 1}`, targetSplice: 'all', preset: 'narrator_deadpan', text: '' });
+      studioDraft.dirty = true;
+      render();
+      return;
+    }
+    if (e.target.id === 'stAutoLineBtn') {
+      syncStudioDraftFromDom();
+      const starter = langMode === 'ph' ? `Grabe 'to panoorin hanggang dulo...` : `Wait until you see what happens next...`;
+      it.lines.push({ speaker: 'hook', targetSplice: 'intro', preset: 'narrator_deadpan', text: it.title ? `${starter} (${it.title.slice(0, 42)})` : starter });
+      studioDraft.dirty = true;
+      render();
+      return;
+    }
+    const lnRow = e.target.closest('.studio-line-row');
+    if (lnRow) {
+      const idx = Number(lnRow.dataset.lnIdx || 0);
+      if (e.target.classList.contains('st-ln-speak')) {
+        syncStudioDraftFromDom();
+        previewLineSpeech(it.lines[idx]?.preset, it.lines[idx]?.text);
+        return;
+      }
+      if (e.target.classList.contains('st-ln-up') && idx > 0) {
+        syncStudioDraftFromDom();
+        [it.lines[idx - 1], it.lines[idx]] = [it.lines[idx], it.lines[idx - 1]];
+        studioDraft.dirty = true;
+        render();
+        return;
+      }
+      if (e.target.classList.contains('st-ln-down') && idx < it.lines.length - 1) {
+        syncStudioDraftFromDom();
+        [it.lines[idx + 1], it.lines[idx]] = [it.lines[idx], it.lines[idx + 1]];
+        studioDraft.dirty = true;
+        render();
+        return;
+      }
+      if (e.target.classList.contains('st-ln-del')) {
+        syncStudioDraftFromDom();
+        it.lines.splice(idx, 1);
+        studioDraft.dirty = true;
+        render();
+        return;
+      }
+    }
+
+    if (e.target.id === 'stBackBtn') {
+      switchTab(studioDraft.sourceKind === 'new_link' ? 'queue' : studioDraft.sourceKind);
+      return;
+    }
+
+    // SAVE / APPROVE / DECLINE FROM STUDIO
+    if (['stSaveApprovedBtn', 'stApproveBtn', 'stSaveQueueBtn', 'stDeclineBtn', 'stSaveDeclinedBtn'].includes(e.target.id)) {
+      syncStudioDraftFromDom();
+      const targetId = e.target.id;
+
+      if (studioDraft.sourceKind === 'new_link') {
+        const url = (it.mediaUrl || '').trim();
+        if (!url || !/^https?:\/\//i.test(url)) return showToast('Enter a valid http(s) URL first.');
+        const dest = targetId === 'stSaveQueueBtn' ? 'queue' : 'approved';
+        const btn = e.target;
+        btn.disabled = true;
+        try {
+          const res = await fetch('/api/add-link', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...it, url, langMode, destination: dest }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Failed to save link');
+          if (dest === 'approved') {
+            if (langMode === 'ph') state.approvedPinoy = [data.item, ...(state.approvedPinoy || []).filter((x) => x.id !== data.item.id)];
+            else state.approved = [data.item, ...(state.approved || []).filter((x) => x.id !== data.item.id)];
+            if (data.episodes) state.episodes = data.episodes;
+            studioDraft.sourceKind = 'approved';
+            studioDraft.originalId = data.item.id;
+            studioDraft.item = normalizeItemForStudio(data.item);
+            studioDraft.dirty = false;
+            showToast('Saved link into current Episode ✓');
+          } else {
+            state.queue = [data.item, ...(state.queue || []).filter((x) => x.id !== data.item.id)];
+            studioDraft.sourceKind = 'queue';
+            studioDraft.originalId = data.item.id;
+            studioDraft.item = normalizeItemForStudio(data.item);
+            studioDraft.dirty = false;
+            showToast('Added link to Review Queue ✓');
+          }
+          updateTabCounts();
+          render();
+        } catch (err) {
+          showToast(err.message);
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
+
+      const id = studioDraft.originalId;
+      const updates = { ...it };
+      const currentMode = langMode;
+
+      if (targetId === 'stSaveApprovedBtn') {
+        const list = modeApproved();
+        const idx = list.findIndex((x) => x.id === id);
+        if (idx >= 0) list[idx] = { ...list[idx], ...updates };
+        studioDraft.dirty = false;
+        updateTabCounts();
+        render();
+        showToast('Saved Studio edits ✓');
+        enqueueSync(() =>
+          fetch('/api/decide', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, action: 'update_approved', langMode: currentMode, updates }),
+          }).then(async (r) => {
+            const d = await r.json();
+            if (d.episodes) { state.episodes = d.episodes; updateTabCounts(); }
+          })
+        );
+      } else if (targetId === 'stSaveQueueBtn') {
+        const idx = state.queue.findIndex((x) => x.id === id);
+        if (idx >= 0) state.queue[idx] = { ...state.queue[idx], ...updates };
+        studioDraft.dirty = false;
+        render();
+        showToast('Saved edits in Queue ✓');
+        enqueueSync(() =>
+          fetch('/api/decide', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, action: 'update_queue', langMode: currentMode, updates, itemSnapshot: it }),
+          })
+        );
+      } else if (targetId === 'stSaveDeclinedBtn') {
+        const idx = state.declined.findIndex((x) => x.id === id);
+        if (idx >= 0) state.declined[idx] = { ...state.declined[idx], ...updates };
+        studioDraft.dirty = false;
+        render();
+        showToast('Saved edits in Declined ✓');
+        enqueueSync(() =>
+          fetch('/api/decide', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, action: 'update_declined', langMode: currentMode, updates, itemSnapshot: it }),
+          })
+        );
+      } else if (targetId === 'stApproveBtn') {
+        const wasDeclined = studioDraft.sourceKind === 'declined';
+        const merged = { ...it, ...updates, langMode: currentMode, approvedAt: new Date().toISOString(), status: 'approved_for_edit' };
+        delete merged.declinedAt;
+        if (wasDeclined) state.declined = state.declined.filter((x) => x.id !== id);
+        else state.queue = state.queue.filter((x) => x.id !== id);
+        if (currentMode === 'ph') state.approvedPinoy = [merged, ...(state.approvedPinoy || []).filter((x) => x.id !== id)];
+        else state.approved = [merged, ...(state.approved || []).filter((x) => x.id !== id)];
+        studioDraft.sourceKind = 'approved';
+        studioDraft.dirty = false;
+        updateTabCounts();
+        render();
+        showToast('Saved & Approved into current Episode ✓');
+        enqueueSync(() =>
+          fetch('/api/decide', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id,
+              action: wasDeclined ? 'approve_declined' : 'approve',
+              langMode: currentMode,
+              updates,
+              itemSnapshot: it,
+            }),
+          }).then(async (r) => {
+            const d = await r.json();
+            if (d.episodes) { state.episodes = d.episodes; updateTabCounts(); }
+          })
+        );
+      } else if (targetId === 'stDeclineBtn') {
+        const wasApproved = studioDraft.sourceKind === 'approved';
+        const declinedItem = { ...it, ...updates, langMode: currentMode, declinedAt: new Date().toISOString() };
+        if (wasApproved) {
+          if (currentMode === 'ph') state.approvedPinoy = state.approvedPinoy.filter((x) => x.id !== id);
+          else state.approved = state.approved.filter((x) => x.id !== id);
+        } else {
+          state.queue = state.queue.filter((x) => x.id !== id);
+        }
+        state.declined = [declinedItem, ...(state.declined || []).filter((x) => x.id !== id)];
+        studioDraft.sourceKind = 'declined';
+        studioDraft.dirty = false;
+        updateTabCounts();
+        render();
+        showToast('Moved to Declined');
+        enqueueSync(() =>
+          fetch('/api/decide', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, action: wasApproved ? 'remove_approved' : 'decline', langMode: currentMode, updates, itemSnapshot: it }),
+          })
+        );
+      }
+      return;
+    }
+    return;
+  }
+
+  // -------- EPISODES ARCHIVE TAB --------
+  if (e.target.id === 'epTabSaveBtn') {
+    document.getElementById('saveEpisodeBtn').click();
+    return;
+  }
+  if (e.target.id === 'epTabNewBtn') {
+    requestStartNewEpisode('topbar');
+    return;
+  }
+  const epCard = e.target.closest('.episode-card');
+  if (epCard) {
+    const epId = epCard.dataset.epId;
+    const epObj = (currentTrack().savedEpisodes || []).find((x) => x.id === epId);
+    if (!epObj) return;
+    if (e.target.classList.contains('ep-load-btn')) {
+      try {
+        await callEpisodesApi({ action: 'load_episode', episodeId: epId });
+        showToast(`Loaded "${epObj.name}" into Approved Pack ✓`);
+        switchTab('approved');
+      } catch (err) {
+        showToast(err.message);
+      }
+    } else if (e.target.classList.contains('ep-rename-btn')) {
+      const next = prompt(`Rename summary for Episode ${epObj.number}:`, epObj.summary);
+      if (next === null || !next.trim()) return;
+      try {
+        await callEpisodesApi({ action: 'rename_episode', episodeId: epId, customSummary: next.trim() });
+        showToast('Renamed episode ✓');
+        render();
+      } catch (err) {
+        showToast(err.message);
+      }
+    } else if (e.target.classList.contains('ep-export-btn')) {
+      const blob = new Blob([JSON.stringify(epObj, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `episode-${epObj.number}-${langMode}.json`;
+      a.click();
+    } else if (e.target.classList.contains('ep-del-btn')) {
+      if (!confirm(`Delete ${epObj.name}?`)) return;
+      try {
+        await callEpisodesApi({ action: 'delete_episode', episodeId: epId });
+        showToast(`Deleted Episode ${epObj.number}`);
+        render();
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+    return;
+  }
+
+  // -------- QUEUE / APPROVED / DECLINED / HUMOR TABS --------
   if (e.target.id === 'clearQueueBtn') {
     state.queue = state.queue.filter((x) => (x.langMode || 'en') !== langMode);
     updateTabCounts();
@@ -793,8 +2110,8 @@ document.getElementById('content').addEventListener('click', async (e) => {
   }
 
   if (e.target.id === 'submitHumorReqBtn') {
-    const prompt = document.getElementById('humorPromptInput').value.trim();
-    if (!prompt) return;
+    const promptVal = document.getElementById('humorPromptInput').value.trim();
+    if (!promptVal) return;
     const btn = e.target;
     btn.disabled = true;
     try {
@@ -804,14 +2121,14 @@ document.getElementById('content').addEventListener('click', async (e) => {
         body: JSON.stringify({
           action: 'request',
           langMode,
-          prompt,
+          prompt: promptVal,
           applyDraft: document.getElementById('applyDraftChk').checked,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save humor request');
       showToast('Saved humor request & updated draft profile!');
-      await loadState();
+      await loadState(true);
     } catch (err) {
       showToast(`Error: ${err.message}`);
     } finally {
@@ -825,7 +2142,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     const hId = humorCard.dataset.humorId;
     if (e.target.classList.contains('hunt-this-humor')) {
       document.getElementById('humorSelect').value = hId;
-      document.getElementById('tabQueue').click();
+      switchTab('queue');
       document.getElementById('huntBtn').click();
     } else if (e.target.classList.contains('delete-this-humor')) {
       state.humors = state.humors.filter((h) => h.id !== hId);
@@ -846,7 +2163,14 @@ document.getElementById('content').addEventListener('click', async (e) => {
   if (!card) return;
   const id = card.dataset.id;
 
-  // Splices & script lines inside any card
+  if (e.target.classList.contains('do-open-studio')) {
+    const updates = collectCardEdits(card);
+    const list = activeTab === 'queue' ? state.queue : activeTab === 'approved' ? modeApproved() : state.declined;
+    const found = list.find((x) => x.id === id);
+    if (found) openItemInStudio({ ...found, ...updates }, activeTab);
+    return;
+  }
+
   if (e.target.classList.contains('card-add-splice')) {
     const list = card.querySelector('.splices-list');
     const lastEnd = list.querySelector('.splice-row:last-child .sp-end')?.value || '0';
@@ -891,10 +2215,16 @@ document.getElementById('content').addEventListener('click', async (e) => {
     if (langMode === 'ph') state.approvedPinoy = [approvedItem, ...(state.approvedPinoy || [])];
     else state.approved = [approvedItem, ...(state.approved || [])];
 
+    // Optimistically mark episode dirty locally
+    if (state.episodes?.[langMode]?.activeEpisode) {
+      state.episodes[langMode].activeEpisode.saved = false;
+      state.episodes[langMode].activeEpisode.dirty = true;
+    }
+
     updateTabCounts();
     card.classList.add('removing');
     setTimeout(() => { card.remove(); if (!modeQueue().length) render(); }, 140);
-    showToast(`Approved (${(updates.splices || []).length || 1} cut) ✓`);
+    showToast(`Approved into Episode ${currentTrack().activeEpisode?.number || 1} ✓`);
 
     const currentMode = langMode;
     enqueueSync(async () => {
@@ -903,7 +2233,9 @@ document.getElementById('content').addEventListener('click', async (e) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, action: 'approve', langMode: currentMode, updates, itemSnapshot: queueSnapshot }),
       });
-      if (!res.ok) throw new Error((await res.json()).error || res.status);
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || res.status);
+      if (d.episodes) { state.episodes = d.episodes; updateTabCounts(); }
     }, 'Approve sync failed');
   } else if (e.target.classList.contains('do-decline')) {
     const updates = collectCardEdits(card);
@@ -930,6 +2262,11 @@ document.getElementById('content').addEventListener('click', async (e) => {
     const list = modeApproved();
     const idx = list.findIndex((x) => x.id === id);
     if (idx >= 0) list[idx] = { ...list[idx], ...updates };
+    if (state.episodes?.[langMode]?.activeEpisode) {
+      state.episodes[langMode].activeEpisode.saved = false;
+      state.episodes[langMode].activeEpisode.dirty = true;
+    }
+    updateTabCounts();
     showToast('Saved edits ✓');
     const currentMode = langMode;
     enqueueSync(async () => {
@@ -938,11 +2275,17 @@ document.getElementById('content').addEventListener('click', async (e) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, action: 'update_approved', langMode: currentMode, updates }),
       });
-      if (!res.ok) throw new Error((await res.json()).error || res.status);
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || res.status);
+      if (d.episodes) { state.episodes = d.episodes; updateTabCounts(); }
     }, 'Save failed');
   } else if (e.target.classList.contains('do-remove')) {
     if (langMode === 'ph') state.approvedPinoy = state.approvedPinoy.filter((x) => x.id !== id);
     else state.approved = state.approved.filter((x) => x.id !== id);
+    if (state.episodes?.[langMode]?.activeEpisode) {
+      state.episodes[langMode].activeEpisode.saved = false;
+      state.episodes[langMode].activeEpisode.dirty = true;
+    }
     updateTabCounts();
     card.classList.add('removing');
     setTimeout(() => { card.remove(); if (!modeApproved().length) render(); }, 140);
@@ -953,6 +2296,9 @@ document.getElementById('content').addEventListener('click', async (e) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, action: 'remove_approved', langMode: currentMode }),
+      }).then(async (r) => {
+        const d = await r.json();
+        if (d.episodes) { state.episodes = d.episodes; updateTabCounts(); }
       })
     );
   } else if (e.target.classList.contains('do-restore') || e.target.classList.contains('do-approve-declined')) {
@@ -967,6 +2313,10 @@ document.getElementById('content').addEventListener('click', async (e) => {
       merged.status = 'approved_for_edit';
       if (langMode === 'ph') state.approvedPinoy = [merged, ...(state.approvedPinoy || [])];
       else state.approved = [merged, ...(state.approved || [])];
+      if (state.episodes?.[langMode]?.activeEpisode) {
+        state.episodes[langMode].activeEpisode.saved = false;
+        state.episodes[langMode].activeEpisode.dirty = true;
+      }
       showToast('Approved from Declined ✓');
     } else {
       state.queue = [merged, ...state.queue];
@@ -989,7 +2339,9 @@ document.getElementById('content').addEventListener('click', async (e) => {
           itemSnapshot: declinedSnapshot,
         }),
       });
-      if (!res.ok) throw new Error((await res.json()).error || res.status);
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || res.status);
+      if (d.episodes) { state.episodes = d.episodes; updateTabCounts(); }
     }, 'Restore failed');
   } else if (e.target.classList.contains('do-delete-declined')) {
     state.declined = state.declined.filter((x) => x.id !== id);
@@ -1006,5 +2358,38 @@ document.getElementById('content').addEventListener('click', async (e) => {
     );
   }
 });
+
+// React live when studio media type switches
+document.getElementById('content').addEventListener('change', (e) => {
+  if (e.target.id === 'stMediaTypeSel' && studioDraft) {
+    syncStudioDraftFromDom();
+    studioDraft.item.mediaType = e.target.value;
+    if (e.target.value === 'video' && (!studioDraft.item.splices || !studioDraft.item.splices.length)) {
+      studioDraft.item.splices = [{ id: 'sp_1', start: 0, end: 15, role: 'main', note: '' }];
+    }
+    studioDraft.dirty = true;
+    render();
+  }
+});
+
+async function loadState(skipIntroRender = false) {
+  const res = await fetch('/api/state');
+  state = await res.json();
+
+  const warn = document.getElementById('cloudWarn');
+  if (state.storageMode === 'readonly-cloud') {
+    warn.classList.remove('hidden');
+    warn.className = 'alert';
+    warn.innerHTML =
+      '<b>Vercel storage notice:</b> Set <code>GITHUB_TOKEN</code> in Vercel Environment Variables to persist approvals, declined items, episodes &amp; Studio edits.';
+  } else {
+    warn.classList.add('hidden');
+  }
+
+  updateSyncBadge();
+  applyModeChrome();
+  if (!skipIntroRender && !introDismissed) renderIntroCard();
+  render();
+}
 
 loadState();
