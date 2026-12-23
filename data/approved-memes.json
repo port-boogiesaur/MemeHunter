@@ -1,5 +1,36 @@
 [
   {
+    "id": "rd_d40c916ab8",
+    "platform": "tiktok",
+    "subsource": "r/texts",
+    "mediaType": "image",
+    "title": "Don’t even watch porn😭",
+    "mediaUrl": "https://i.redd.it/j5xdcs1unc8i1.png",
+    "thumbUrl": "https://i.redd.it/j5xdcs1unc8i1.png",
+    "sourceUrl": "https://redd.it/1yo0l71",
+    "score": 129,
+    "era": "recent",
+    "archetype": "surreal_non_sequitur",
+    "revealMode": "crop_reveal",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "speaker_1",
+        "preset": "narrator_deadpan",
+        "text": "Don’t even watch porn😭"
+      },
+      {
+        "speaker": "speaker_2",
+        "preset": "squeaky_kid",
+        "text": "Reply or twist..."
+      }
+    ],
+    "fetchedAt": "2026-12-23T04:16:45.785Z",
+    "approvedAt": "2026-12-23T04:21:02.578Z",
+    "status": "approved_for_edit"
+  },
+  {
     "id": "rd_c5e8bca4fa",
     "platform": "facebook",
     "subsource": "r/terriblefacebookmemes",
