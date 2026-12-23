@@ -1005,7 +1005,7 @@ function buildWatermarksStageHtml() {
   const all = getActiveStudioWatermarks();
   if (!all.length) return '';
   const showBlend = studioDraft?.wmBlendPreview !== false;
-  const showOutline = Boolean(studioDraft?.lassoActive);
+  const showOutline = Boolean(studioDraft?.lassoActive || studioDraft?.pickingCloneWmId);
 
   const patches = showBlend
     ? all
@@ -1014,8 +1014,9 @@ function buildWatermarksStageHtml() {
             Array.isArray(w.points) && w.points.length >= 3
               ? w.points.map((p) => `${p.x}% ${p.y}%`).join(', ')
               : `${w.box.x}% ${w.box.y}%, ${w.box.x + w.box.w}% ${w.box.y}%, ${w.box.x + w.box.w}% ${w.box.y + w.box.h}%, ${w.box.x}% ${w.box.y + w.box.h}%`;
-          const blurPx = w.blendMode === 'soft_blur_blend' ? 18 : 13;
-          return `<div class="wm-blend-patch" style="clip-path:polygon(${polyPts});-webkit-clip-path:polygon(${polyPts});backdrop-filter:blur(${blurPx}px) contrast(0.95) saturate(1.06);-webkit-backdrop-filter:blur(${blurPx}px) contrast(0.95) saturate(1.06);"></div>`;
+          const feather = Math.max(2, Number(w.feather || 8));
+          const blurPx = w.blendMode === 'soft_blur_blend' ? Math.round(10 + feather) : Math.round(6 + feather * 0.65);
+          return `<div class="wm-blend-patch" style="clip-path:polygon(${polyPts});-webkit-clip-path:polygon(${polyPts});backdrop-filter:blur(${blurPx}px) saturate(1.04);-webkit-backdrop-filter:blur(${blurPx}px) saturate(1.04);"></div>`;
         })
         .join('')
     : '';
@@ -1027,31 +1028,158 @@ function buildWatermarksStageHtml() {
           ? w.points.map((p) => `${p.x},${p.y}`).join(' ')
           : `${w.box.x},${w.box.y} ${w.box.x + w.box.w},${w.box.y} ${w.box.x + w.box.w},${w.box.y + w.box.h} ${w.box.x},${w.box.y + w.box.h}`;
       const stroke = w.scope === 'splice' ? '#fbbf24' : '#c084fc';
-      return `<polygon points="${pts}" fill="${showOutline ? 'rgba(192,132,252,0.14)' : 'none'}" stroke="${stroke}" stroke-width="${showOutline ? '0.8' : '0.45'}" stroke-dasharray="1.4,1" />`;
+      const cx = w.box.x + w.box.w / 2;
+      const cy = w.box.y + w.box.h / 2;
+      let cloneOverlay = '';
+      if (w.cloneSource && Number.isFinite(w.cloneSource.x)) {
+        const sx = w.cloneSource.x;
+        const sy = w.cloneSource.y;
+        cloneOverlay = `
+          <line x1="${sx}" y1="${sy}" x2="${cx}" y2="${cy}" stroke="#4ade80" stroke-width="0.6" stroke-dasharray="1.5,1" />
+          <ellipse cx="${sx}" cy="${sy}" rx="${Math.max(2, w.box.w / 2)}" ry="${Math.max(2, w.box.h / 2)}" fill="rgba(74,222,128,0.14)" stroke="#4ade80" stroke-width="0.7" stroke-dasharray="1.2,0.8" />`;
+      }
+      return `${cloneOverlay}<polygon points="${pts}" fill="${showOutline ? 'rgba(192,132,252,0.12)' : 'none'}" stroke="${stroke}" stroke-width="${showOutline ? '0.8' : '0.45'}" stroke-dasharray="1.4,1" />`;
     })
     .join('');
 
   return `${patches}<svg class="wm-svg-overlay" id="stWatermarkSvg" viewBox="0 0 100 100" preserveAspectRatio="none">${svgShapes}</svg>`;
 }
 
+function pointInPolygon(px, py, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x, yi = poly[i].y;
+    const xj = poly[j].x, yj = poly[j].y;
+    const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-6) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function renderPixelInpaintOverlay() {
+  const c = document.getElementById('stWmInpaintCanvas');
+  const media = document.getElementById('studioMediaEl');
+  const frame = document.getElementById('studioPlayerFrame');
+  if (!c || !media || !frame) return;
+
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const rect = frame.getBoundingClientRect();
+  const W = Math.max(100, Math.round(rect.width));
+  const H = Math.max(100, Math.round(rect.height));
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  ctx.clearRect(0, 0, W, H);
+
+  const all = getActiveStudioWatermarks();
+  if (!all.length || studioDraft?.wmBlendPreview === false) return;
+  if (media.tagName !== 'IMG' && media.tagName !== 'VIDEO') return;
+
+  try {
+    const tmp = document.createElement('canvas');
+    tmp.width = W; tmp.height = H;
+    const tCtx = tmp.getContext('2d', { willReadFrequently: true });
+    tCtx.drawImage(media, 0, 0, W, H);
+    const imgData = tCtx.getImageData(0, 0, W, H);
+    const src = imgData.data;
+    const out = ctx.createImageData(W, H);
+    const dst = out.data;
+
+    for (const w of all) {
+      const poly = (Array.isArray(w.points) && w.points.length >= 3
+        ? w.points
+        : [
+            { x: w.box.x, y: w.box.y },
+            { x: w.box.x + w.box.w, y: w.box.y },
+            { x: w.box.x + w.box.w, y: w.box.y + w.box.h },
+            { x: w.box.x, y: w.box.y + w.box.h },
+          ]
+      ).map((p) => ({ x: (p.x / 100) * W, y: (p.y / 100) * H }));
+
+      const x0 = Math.max(2, Math.floor((w.box.x / 100) * W));
+      const y0 = Math.max(2, Math.floor((w.box.y / 100) * H));
+      const x1 = Math.min(W - 3, Math.ceil(((w.box.x + w.box.w) / 100) * W));
+      const y1 = Math.min(H - 3, Math.ceil(((w.box.y + w.box.h) / 100) * H));
+
+      // Clone-patch transfer OR multi-directional boundary diffusion + grain match
+      const hasClone = w.blendMode === 'clone_patch' && w.cloneSource;
+      const cloneDx = hasClone ? Math.round(((w.cloneSource.x - (w.box.x + w.box.w / 2)) / 100) * W) : 0;
+      const cloneDy = hasClone ? Math.round(((w.cloneSource.y - (w.box.y + w.box.h / 2)) / 100) * H) : 0;
+
+      for (let py = y0; py <= y1; py++) {
+        for (let px = x0; px <= x1; px++) {
+          if (!pointInPolygon(px, py, poly)) continue;
+          const idx = (py * W + px) * 4;
+
+          if (hasClone) {
+            const sx = Math.max(0, Math.min(W - 1, px + cloneDx));
+            const sy = Math.max(0, Math.min(H - 1, py + cloneDy));
+            const sIdx = (sy * W + sx) * 4;
+            dst[idx] = src[sIdx];
+            dst[idx + 1] = src[sIdx + 1];
+            dst[idx + 2] = src[sIdx + 2];
+            dst[idx + 3] = 255;
+            continue;
+          }
+
+          // Sample 4 directional clean border pixels (2px outside box)
+          const lIdx = (py * W + Math.max(0, x0 - 2)) * 4;
+          const rIdx = (py * W + Math.min(W - 1, x1 + 2)) * 4;
+          const tIdx = (Math.max(0, y0 - 2) * W + px) * 4;
+          const bIdx = (Math.min(H - 1, y1 + 2) * W + px) * 4;
+
+          const dl = Math.max(1, px - x0 + 2);
+          const dr = Math.max(1, x1 - px + 2);
+          const dt = Math.max(1, py - y0 + 2);
+          const db = Math.max(1, y1 - py + 2);
+
+          const wl = 1 / (dl * dl), wr = 1 / (dr * dr), wt = 1 / (dt * dt), wb = 1 / (db * db);
+          const wSum = wl + wr + wt + wb;
+          const grain = ((Math.sin(px * 12.9898 + py * 78.233) * 43758.5453) % 1 - 0.5) * 6;
+
+          dst[idx] = Math.max(0, Math.min(255, Math.round((src[lIdx] * wl + src[rIdx] * wr + src[tIdx] * wt + src[bIdx] * wb) / wSum + grain)));
+          dst[idx + 1] = Math.max(0, Math.min(255, Math.round((src[lIdx + 1] * wl + src[rIdx + 1] * wr + src[tIdx + 1] * wt + src[bIdx + 1] * wb) / wSum + grain)));
+          dst[idx + 2] = Math.max(0, Math.min(255, Math.round((src[lIdx + 2] * wl + src[rIdx + 2] * wr + src[tIdx + 2] * wt + src[bIdx + 2] * wb) / wSum + grain)));
+          dst[idx + 3] = 255;
+        }
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+  } catch {
+    ctx.clearRect(0, 0, W, H);
+  }
+}
+
 function buildWatermarksListHtml() {
   const all = getActiveStudioWatermarks();
   if (!all.length) {
-    return `<div style="font-size:0.75rem;color:var(--muted)">No watermarks lassoed yet. Click <b>🪄 Lasso Watermark</b> on the stage toolbar and draw around any logo/text to blend it out cleanly.</div>`;
+    return `<div style="font-size:0.75rem;color:var(--muted)">No watermarks lassoed yet. Click <b>🪄 Lasso Watermark</b> and draw around any logo/text, then optionally click <b>📍 Clone Source</b> to sample nearby texture!</div>`;
   }
   return all
-    .map(
-      (w) => `
+    .map((w) => {
+      const bm = w.blendMode || 'content_aware_inpaint';
+      const feather = Number(w.feather || 8);
+      const picking = studioDraft?.pickingCloneWmId === w.id;
+      return `
       <div class="wm-item-row" data-wm-id="${esc(w.id)}" data-wm-scope="${esc(w.scope)}">
-        <span class="pill" style="${w.scope === 'splice' ? 'color:#fcd34d;background:rgba(245,158,11,0.18)' : ''}">${esc(w._ownerLabel)}</span>
-        <span style="color:var(--muted)">x:${Math.round(w.box.x)}% y:${Math.round(w.box.y)}% (${Math.round(w.box.w)}×${Math.round(w.box.h)}%)</span>
-        <select class="st-wm-blend" style="width:auto;padding:4px 6px;font-size:0.72rem">
-          <option value="delogo_inpaint" ${w.blendMode === 'delogo_inpaint' ? 'selected' : ''}>Seamless Delogo Blend</option>
-          <option value="soft_blur_blend" ${w.blendMode === 'soft_blur_blend' ? 'selected' : ''}>Soft Inpaint Blur</option>
-        </select>
-        <button type="button" class="btn btn-sm btn-decline st-wm-del" title="Remove watermark mask">×</button>
-      </div>`
-    )
+        <div class="wm-row-top">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <span class="pill" style="${w.scope === 'splice' ? 'color:#fcd34d;background:rgba(245,158,11,0.18)' : ''}">${esc(w._ownerLabel)}</span>
+            <span style="color:var(--muted)">x:${Math.round(w.box.x)}% y:${Math.round(w.box.y)}% (${Math.round(w.box.w)}×${Math.round(w.box.h)}%)</span>
+            ${w.cloneSource ? `<span class="pill" style="color:#4ade80;background:rgba(34,197,94,0.16)">🩹 Source ${Math.round(w.cloneSource.x)}%,${Math.round(w.cloneSource.y)}%</span>` : ''}
+          </div>
+          <button type="button" class="btn btn-sm btn-decline st-wm-del" title="Remove watermark mask">×</button>
+        </div>
+        <div class="wm-row-controls">
+          <select class="st-wm-blend" style="width:auto;padding:4px 7px;font-size:0.72rem">
+            <option value="content_aware_inpaint" ${bm === 'content_aware_inpaint' || bm === 'delogo_inpaint' ? 'selected' : ''}>✨ Smart Inpaint + Grain</option>
+            <option value="temporal_pixel_clean" ${bm === 'temporal_pixel_clean' ? 'selected' : ''}>🎞️ Temporal Anti-TikTok</option>
+            <option value="clone_patch" ${bm === 'clone_patch' ? 'selected' : ''}>🩹 Clone Clean Patch</option>
+            <option value="soft_blur_blend" ${bm === 'soft_blur_blend' ? 'selected' : ''}>🫧 Soft Inpaint Blur</option>
+          </select>
+          <label class="wm-feather-wrap">Feather <input type="range" class="st-wm-feather" min="2" max="24" step="1" value="${feather}" /> <span>${feather}px</span></label>
+          <button type="button" class="btn btn-sm st-wm-pick-src ${picking ? 'btn-primary' : ''}" title="Click clean background area to clone onto watermark">${picking ? 'Click Clean Spot...' : '📍 Pick Clone Source'}</button>
+        </div>
+      </div>`;
+    })
     .join('');
 }
 
@@ -1064,7 +1192,8 @@ function updateStudioWatermarkUi() {
   const scope = studioDraft.wmScope === 'splice' && studioDraft.item.mediaType === 'video' ? 'splice' : 'whole';
   document.querySelectorAll('.st-wm-scope').forEach((b) => b.classList.toggle('active', b.dataset.scope === scope));
   const lassoCanvas = document.getElementById('stLassoCanvas');
-  if (lassoCanvas) lassoCanvas.classList.toggle('hidden', !studioDraft.lassoActive);
+  const overlayInteractive = Boolean(studioDraft.lassoActive || studioDraft.pickingCloneWmId);
+  if (lassoCanvas) lassoCanvas.classList.toggle('hidden', !overlayInteractive);
   const lassoBtn = document.getElementById('stLassoModeBtn');
   if (lassoBtn) {
     lassoBtn.classList.toggle('active', Boolean(studioDraft.lassoActive));
@@ -1081,6 +1210,7 @@ function updateStudioWatermarkUi() {
     prevBtn.classList.toggle('btn-primary', on);
     prevBtn.textContent = on ? '✨ Blend Preview On' : '✨ Blend Preview Off';
   }
+  renderPixelInpaintOverlay();
 }
 
 function buildStudioSpliceRowsHtml(it) {
@@ -1290,6 +1420,7 @@ function renderStudioTab() {
                 <div class="safe-zone-bottom"></div>
               </div>
               ${buildCropOverlayHtml(it.splices?.[studioDraft.activeSpliceIdx], studioDraft.cropPreviewTrim)}
+              <canvas id="stWmInpaintCanvas" class="wm-inpaint-canvas"></canvas>
               <div id="stWmOverlayWrap">${buildWatermarksStageHtml()}</div>
               <canvas id="stLassoCanvas" class="lasso-canvas ${studioDraft.lassoActive ? '' : 'hidden'}"></canvas>
               <div id="stCutawayBadge" class="cutaway-pip-badge ${!it.reactionCutaway || it.reactionCutaway === 'none' ? 'hidden' : ''}">Cutaway: ${esc(it.reactionCutaway)} (${esc(it.cutawayPlacement)})</div>
@@ -3251,7 +3382,29 @@ document.getElementById('content').addEventListener('change', (e) => {
 
   document.getElementById('content').addEventListener('pointerdown', (e) => {
     const canvas = e.target.closest('#stLassoCanvas');
-    if (!canvas || !studioDraft?.lassoActive) return;
+    if (!canvas || !studioDraft) return;
+
+    // Handle "Pick Clone Source" click directly on the video/image canvas
+    if (studioDraft.pickingCloneWmId) {
+      e.preventDefault();
+      const pt = toPctPoint(canvas, e.clientX, e.clientY);
+      const findWm = (list) => (list || []).find((w) => w.id === studioDraft.pickingCloneWmId);
+      const targetWm =
+        findWm(studioDraft.item.watermarks) ||
+        findWm(studioDraft.item.splices?.[studioDraft.activeSpliceIdx]?.watermarks);
+      if (targetWm) {
+        targetWm.cloneSource = { x: pt.x, y: pt.y };
+        targetWm.blendMode = 'clone_patch';
+        studioDraft.dirty = true;
+        showToast(`🩹 Clone source set (${Math.round(pt.x)}%, ${Math.round(pt.y)}%) ✓`);
+      }
+      studioDraft.pickingCloneWmId = null;
+      updateStudioWatermarkUi();
+      document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+      return;
+    }
+
+    if (!studioDraft.lassoActive) return;
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
     canvas.width = Math.max(100, Math.round(rect.width));
@@ -3318,7 +3471,8 @@ document.getElementById('content').addEventListener('change', (e) => {
     const wmObj = {
       id: `wm_${Date.now().toString(36)}`,
       scope,
-      blendMode: 'delogo_inpaint',
+      blendMode: 'content_aware_inpaint',
+      feather: 8,
       box: {
         x: Number(minX.toFixed(1)),
         y: Number(minY.toFixed(1)),
@@ -3353,9 +3507,20 @@ document.getElementById('content').addEventListener('change', (e) => {
   document.getElementById('content').addEventListener('click', (e) => {
     if (!studioDraft || !e.target.closest('#studioShell')) return;
     if (e.target.id === 'stLassoModeBtn' || e.target.id === 'stWmDrawBtn') {
+      studioDraft.pickingCloneWmId = null;
       studioDraft.lassoActive = !studioDraft.lassoActive;
       updateStudioWatermarkUi();
       if (studioDraft.lassoActive) showToast('Draw a lasso loop around the watermark over the video!');
+      return;
+    }
+    if (e.target.classList.contains('st-wm-pick-src')) {
+      const row = e.target.closest('.wm-item-row');
+      if (!row) return;
+      const wmId = row.dataset.wmId;
+      studioDraft.lassoActive = false;
+      studioDraft.pickingCloneWmId = studioDraft.pickingCloneWmId === wmId ? null : wmId;
+      updateStudioWatermarkUi();
+      if (studioDraft.pickingCloneWmId) showToast('Click ANY clean spot on the video/image to clone over the watermark!');
       return;
     }
     if (e.target.id === 'stWmPreviewBtn') {
@@ -3407,6 +3572,27 @@ document.getElementById('content').addEventListener('change', (e) => {
       found.blendMode = e.target.value;
       studioDraft.dirty = true;
       updateStudioWatermarkUi();
+      document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('content').addEventListener('input', (e) => {
+    if (!studioDraft || !e.target.classList.contains('st-wm-feather')) return;
+    const row = e.target.closest('.wm-item-row');
+    if (!row) return;
+    const wmId = row.dataset.wmId;
+    const scope = row.dataset.wmScope;
+    const targetList =
+      scope === 'splice' ? studioDraft.item.splices?.[studioDraft.activeSpliceIdx]?.watermarks || [] : studioDraft.item.watermarks || [];
+    const found = targetList.find((w) => w.id === wmId);
+    if (found) {
+      found.feather = Number(e.target.value || 8);
+      const valSpan = row.querySelector('.wm-feather-wrap span');
+      if (valSpan) valSpan.textContent = `${found.feather}px`;
+      studioDraft.dirty = true;
+      const wrap = document.getElementById('stWmOverlayWrap');
+      if (wrap) wrap.innerHTML = buildWatermarksStageHtml();
+      renderPixelInpaintOverlay();
       document.getElementById('stUnsavedPill')?.classList.remove('hidden');
     }
   });
