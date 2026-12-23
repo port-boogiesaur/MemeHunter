@@ -1,5 +1,210 @@
 [
   {
+    "id": "yt_51627a75c9",
+    "platform": "youtube",
+    "subsource": "YouTube (4:33)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "bzzrVvltkQI",
+    "title": "Sexy nga mga Zumba Boys",
+    "mediaUrl": "https://www.youtube.com/watch?v=bzzrVvltkQI",
+    "thumbUrl": "https://i.ytimg.com/vi/bzzrVvltkQI/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLCGaBt3eYSjB_zEoyg5LX8pqZF5WA",
+    "sourceUrl": "https://www.youtube.com/watch?v=bzzrVvltkQI",
+    "score": 900,
+    "era": "any",
+    "durationSec": 273,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Sexy nga mga Zumba Boys"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:57.285Z"
+  },
+  {
+    "id": "yt_5abf5b9b5f",
+    "platform": "youtube",
+    "subsource": "YouTube",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "a8MPIcLo0ok",
+    "title": "Jeo, may bagong pang-asar kay Allen! #shorts | Pinoy Big Brother Collab 3.0",
+    "mediaUrl": "https://www.youtube.com/watch?v=a8MPIcLo0ok",
+    "thumbUrl": "https://i.ytimg.com/vi/a8MPIcLo0ok/hqdefault.jpg",
+    "sourceUrl": "https://www.youtube.com/watch?v=a8MPIcLo0ok",
+    "score": 800,
+    "era": "any",
+    "durationSec": 45,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Jeo, may bagong pang-asar kay Allen! #shorts | Pinoy Big Brother Collab 3.0"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:57.285Z"
+  },
+  {
+    "id": "yt_6921976da4",
+    "platform": "youtube",
+    "subsource": "YouTube",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "bhn-RTDvNMg",
+    "title": "Nathan, may makakausap nang bisdak! #shorts | Pinoy Big Brother Collab 3.0",
+    "mediaUrl": "https://www.youtube.com/watch?v=bhn-RTDvNMg",
+    "thumbUrl": "https://i.ytimg.com/vi/bhn-RTDvNMg/hqdefault.jpg",
+    "sourceUrl": "https://www.youtube.com/watch?v=bhn-RTDvNMg",
+    "score": 800,
+    "era": "any",
+    "durationSec": 45,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Nathan, may makakausap nang bisdak! #shorts | Pinoy Big Brother Collab 3.0"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:57.285Z"
+  },
+  {
+    "id": "yt_7ec03b3e7d",
+    "platform": "youtube",
+    "subsource": "YouTube",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "hdiHkrMdi_U",
+    "title": "Housemates, mas kabado sa bagong challenge! #shorts | Pinoy Big Brother Collab 3.0",
+    "mediaUrl": "https://www.youtube.com/watch?v=hdiHkrMdi_U",
+    "thumbUrl": "https://i.ytimg.com/vi/hdiHkrMdi_U/hqdefault.jpg",
+    "sourceUrl": "https://www.youtube.com/watch?v=hdiHkrMdi_U",
+    "score": 800,
+    "era": "any",
+    "durationSec": 45,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Housemates, mas kabado sa bagong challenge! #shorts | Pinoy Big Brother Collab 3.0"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:57.285Z"
+  },
+  {
+    "id": "yt_743d20f216",
+    "platform": "youtube",
+    "subsource": "YouTube",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "8987Jh1E-84",
+    "title": "Mikee, bida-bida raw, sabi ni Nathan? #shorts | Pinoy Big Brother Collab 3.0",
+    "mediaUrl": "https://www.youtube.com/watch?v=8987Jh1E-84",
+    "thumbUrl": "https://i.ytimg.com/vi/8987Jh1E-84/hqdefault.jpg",
+    "sourceUrl": "https://www.youtube.com/watch?v=8987Jh1E-84",
+    "score": 800,
+    "era": "any",
+    "durationSec": 45,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Mikee, bida-bida raw, sabi ni Nathan? #shorts | Pinoy Big Brother Collab 3.0"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:03:57.285Z"
+  },
+  {
     "id": "yt_194aa62549",
     "platform": "youtube",
     "subsource": "YouTube (7:33)",
