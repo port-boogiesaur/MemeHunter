@@ -73,12 +73,17 @@ function detectLinkMetadata(rawUrl) {
     };
   }
 
-  if (/instagram\.com/i.test(url)) {
+  const igMatch = url.match(/instagram\.com\/(reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i);
+  if (igMatch || /instagram\.com/i.test(url)) {
+    const rawKind = igMatch?.[1]?.toLowerCase() || 'reel';
+    const igKind = rawKind === 'reels' ? 'reel' : rawKind;
+    const igId = igMatch?.[2] || '';
     return {
-      platform: 'tiktok',
+      platform: 'instagram',
       subsource: 'Pasted Link (Instagram)',
       mediaType: 'video',
-      videoProvider: 'external',
+      videoProvider: igId ? 'instagram' : 'external',
+      ...(igId ? { instagramId: igId, instagramKind: igKind } : {}),
       thumbUrl: '',
     };
   }
@@ -107,11 +112,22 @@ async function fetchOEmbedTitle(url, provider) {
     let ep = null;
     if (provider === 'youtube') ep = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
     else if (provider === 'tiktok') ep = `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`;
-    if (!ep) return null;
-    const res = await fetch(ep, { signal: AbortSignal.timeout(2500) });
+    if (ep) {
+      const res = await fetch(ep, { signal: AbortSignal.timeout(2500) });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json.title || null;
+    }
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MemeHunter/1.0)' },
+      signal: AbortSignal.timeout(2800),
+    });
     if (!res.ok) return null;
-    const json = await res.json();
-    return json.title || null;
+    const html = (await res.text()).slice(0, 24000);
+    const og =
+      html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+      html.match(/<title>([^<]+)<\/title>/i)?.[1];
+    return og ? og.replace(/\s+/g, ' ').trim().slice(0, 140) : null;
   } catch {
     return null;
   }

@@ -19,8 +19,8 @@ export default async function handler(req, res) {
     const humor = body.humorId ? humors.find((h) => h.id === body.humorId) || null : null;
     const defaultPlatforms =
       langMode === 'ph'
-        ? ['video', 'tiktok', 'facebook', 'old_archive']
-        : ['reddit', 'facebook', 'tiktok', 'x', 'old_archive'];
+        ? ['video', 'tiktok', 'instagram', 'facebook', 'old_archive']
+        : ['reddit', 'facebook', 'tiktok', 'instagram', 'x', 'old_archive'];
 
     const platforms = Array.isArray(body.platforms) && body.platforms.length
       ? body.platforms

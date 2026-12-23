@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=9" />
+  <link rel="stylesheet" href="/styles.css?v=10" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
@@ -52,12 +52,28 @@
     </div>
   </div>
 
+  <!-- IMAGE LIGHTBOX MODAL -->
+  <div id="lightboxModal" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-label="Image Zoom Preview">
+    <div class="lightbox-card">
+      <div class="lightbox-head">
+        <span id="lightboxTitle" class="lightbox-title">Preview</span>
+        <button type="button" id="lightboxCloseBtn" class="btn btn-sm" aria-label="Close preview">✕ Close</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightboxImg" src="" alt="" />
+      </div>
+    </div>
+  </div>
+
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-group">
         <button type="button" class="brand brand-home-btn" id="brandIntroBtn" title="Show Intro / Episode Switcher">
-          <span class="brand-dot"></span>
-          MEME<span class="brand-accent">HUNTER</span>
+          <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="none" stroke="currentColor" stroke-width="2" />
+            <polygon points="10,7.5 17,12 10,16.5" fill="currentColor" />
+          </svg>
+          <span>MEME<span class="brand-accent">HUNTER</span></span>
         </button>
         <div class="mode-switch" role="group" aria-label="Humor Universe">
           <button type="button" class="mode-btn active" id="modeEnBtn" data-mode="en">
@@ -141,6 +157,7 @@
           <label class="chip active" data-p="reddit"><input type="checkbox" value="reddit" checked /> Reddit</label>
           <label class="chip active" data-p="facebook"><input type="checkbox" value="facebook" checked /> Facebook</label>
           <label class="chip active" data-p="tiktok"><input type="checkbox" value="tiktok" checked /> TikTok</label>
+          <label class="chip active" data-p="instagram"><input type="checkbox" value="instagram" checked /> Instagram</label>
           <label class="chip active" data-p="x"><input type="checkbox" value="x" checked /> X / Twitter</label>
           <label class="chip active" data-p="old_archive"><input type="checkbox" value="old_archive" checked /> Old / Classic Archive</label>
           <label class="chip" data-p="video"><input type="checkbox" value="video" /> YouTube / Video Clips</label>
@@ -165,6 +182,6 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="/app.js?v=9"></script>
+  <script type="module" src="/app.js?v=10"></script>
 </body>
 </html>

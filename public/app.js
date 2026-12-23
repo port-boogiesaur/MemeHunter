@@ -64,6 +64,10 @@ let activeTab = 'queue';
 let langMode = localStorage.getItem('memehunter_lang_mode') === 'ph' ? 'ph' : 'en';
 let introDismissed = false;
 let pendingSaveCheckerOrigin = 'topbar'; // 'intro' | 'topbar'
+let listFilterType = 'all'; // 'all' | 'image' | 'video'
+let listFilterPlatform = 'all';
+let listFilterQuery = '';
+let focusedCardIdx = -1;
 
 let syncChain = Promise.resolve();
 let pendingSyncCount = 0;
@@ -180,7 +184,7 @@ function generateLocalSummary(items) {
       .replace(/[|•·—–]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    if (!clean || /^pasted\s+(youtube|tiktok|facebook|link)/i.test(clean)) continue;
+    if (!clean || /^pasted\s+(youtube|tiktok|instagram|facebook|x|link)/i.test(clean)) continue;
     const phrase = clean.split(/\s+/).slice(0, 4).join(' ').replace(/[,:;!?]+$/, '');
     if (phrase && !seen.has(phrase.toLowerCase())) {
       seen.add(phrase.toLowerCase());
@@ -618,6 +622,9 @@ function renderPlayerHtml(meta, mediaUrl, title = '', idPrefix = '') {
   }
   if (meta.videoProvider === 'tiktok' && meta.tiktokId) {
     return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.tiktok.com/embed/v2/${esc(meta.tiktokId)}" allowfullscreen loading="lazy"></iframe>`;
+  }
+  if (meta.videoProvider === 'instagram' && meta.instagramId) {
+    return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.instagram.com/${esc(meta.instagramKind || 'reel')}/${esc(meta.instagramId)}/embed/" allowfullscreen loading="lazy"></iframe>`;
   }
   if (meta.videoProvider === 'dailymotion' && meta.dailymotionId) {
     return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.dailymotion.com/embed/video/${esc(meta.dailymotionId)}?start=0" allowfullscreen allow="autoplay; encrypted-media" loading="lazy"></iframe>`;
@@ -1927,6 +1934,64 @@ function renderHumorsTab() {
     </div>`;
 }
 
+function getFilteredListItems(items) {
+  const q = listFilterQuery.trim().toLowerCase();
+  return items.filter((it) => {
+    if (listFilterType !== 'all' && it.mediaType !== listFilterType) return false;
+    if (listFilterPlatform !== 'all' && (it.platform || '').toLowerCase() !== listFilterPlatform) return false;
+    if (q) {
+      const hay = `${it.title || ''} ${it.subsource || ''} ${it.platform || ''} ${it.userComment || ''} ${(it.lines || []).map((l) => l.text).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function buildCardsListHtml(items, tabKind) {
+  const filtered = getFilteredListItems(items);
+  if (!filtered.length) {
+    return `<div class="empty"><b>No items match the current filter.</b><br/>Reset the type/platform pills or search text above.</div>`;
+  }
+  return filtered.map((it) => renderMemeCard(it, tabKind)).join('');
+}
+
+function buildApprovedMarkdownBrief(items) {
+  const track = currentTrack();
+  const active = track.activeEpisode;
+  const epNum = active?.number || getNextEpNumClient(track);
+  const summary = active?.customSummary ? active.summary : generateLocalSummary(items);
+  const header = `# Episode ${epNum} - ${summary} (${langMode.toUpperCase()})\nTotal items: ${items.length}\n`;
+  const body = items
+    .map((it, idx) => {
+      const splices = (it.splices || [])
+        .map((s, si) => {
+          const flags = [s.muteAudio ? 'MUTED' : null, spliceHasCrop(s.crop) ? `crop(${s.crop.top}/${s.crop.right}/${s.crop.bottom}/${s.crop.left}%)` : null]
+            .filter(Boolean)
+            .join(', ');
+          return `  - Splice #${si + 1}: ${formatTimeSec(s.start)} -> ${formatTimeSec(s.end)} [${s.role || 'main'}]${flags ? ` (${flags})` : ''}${s.note ? ` — ${s.note}` : ''}`;
+        })
+        .join('\n');
+      const lines = (it.lines || [])
+        .filter((l) => l.text)
+        .map((l) => `  - [${l.preset}] (${l.targetSplice || 'all'}): ${l.text}`)
+        .join('\n');
+      const wmCount = (it.watermarks || []).length + (it.splices || []).reduce((a, s) => a + (s.watermarks?.length || 0), 0);
+      return [
+        `## ${idx + 1}. ${it.title || 'Untitled'} (${it.platform} · ${it.mediaType})`,
+        `- Format: ${it.formatTarget || 'both'} | Style: ${it.revealMode || 'auto'} | Cutaway: ${it.reactionCutaway || 'none'}`,
+        it.sourceUrl ? `- Source: ${it.sourceUrl}` : '',
+        wmCount ? `- Watermark masks: ${wmCount}` : '',
+        it.userComment ? `- Notes: ${it.userComment}` : '',
+        splices ? `- Splices:\n${splices}` : '',
+        lines ? `- Voice Lines:\n${lines}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    })
+    .join('\n\n');
+  return `${header}\n${body}`;
+}
+
 function render() {
   const hero = document.getElementById('heroConsole');
   hero.classList.toggle('hidden', activeTab === 'studio' || activeTab === 'episodes');
@@ -1958,7 +2023,8 @@ function render() {
       <div class="alert ${isPh ? 'ph-note' : ''}">
         <b>Episode ${epNum} Compiler:</b> Everything here compiles into <b>Episode ${epNum} - ${esc(track.activeEpisode?.customSummary ? track.activeEpisode.summary : generateLocalSummary(items))}</b> (${isPh ? 'PH Pinoy' : 'EN'}). Click <b>Save Episode 💾</b> in the bar above when done!
       </div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:12px">
+        <button id="copyBriefBtn" class="btn btn-sm" ${items.length ? '' : 'disabled'}>📋 Copy Edit Brief</button>
         <button id="downloadApprovedBtn" class="btn btn-primary btn-sm">Download ${filename}</button>
       </div>`;
   } else if (activeTab === 'queue' && items.length) {
@@ -1979,7 +2045,33 @@ function render() {
     return;
   }
 
-  el.innerHTML = topBar + items.map((it) => renderMemeCard(it, activeTab)).join('');
+  const availPlatforms = [...new Set(items.map((x) => (x.platform || '').toLowerCase()).filter(Boolean))];
+  if (listFilterPlatform !== 'all' && !availPlatforms.includes(listFilterPlatform)) listFilterPlatform = 'all';
+
+  const toolbarHtml = `
+    <div class="list-toolbar">
+      <div class="filter-pills">
+        ${['all', 'image', 'video']
+          .map((t) => `<button type="button" class="filter-pill f-type-pill ${listFilterType === t ? 'active' : ''}" data-ftype="${t}">${t === 'all' ? `All (${items.length})` : t === 'image' ? '🖼️ Images' : '🎬 Videos'}</button>`)
+          .join('')}
+        <span style="width:1px;height:16px;background:var(--border-strong);margin:0 3px"></span>
+        <button type="button" class="filter-pill f-plat-pill ${listFilterPlatform === 'all' ? 'active' : ''}" data-fplat="all">Any Source</button>
+        ${availPlatforms
+          .map((p) => `<button type="button" class="filter-pill f-plat-pill ${listFilterPlatform === p ? 'active' : ''}" data-fplat="${esc(p)}">${esc(p)}</button>`)
+          .join('')}
+      </div>
+      <div class="toolbar-right">
+        <input id="listFilterInput" class="toolbar-search" type="search" value="${esc(listFilterQuery)}" placeholder="Filter loaded cards..." />
+      </div>
+    </div>
+    ${
+      activeTab === 'queue'
+        ? `<div class="kbd-hints"><span>Shortcuts:</span><span class="kbd-key">J</span>/<span class="kbd-key">K</span> Next/Prev <span class="kbd-key">A</span> Approve <span class="kbd-key">D</span> Decline <span class="kbd-key">S</span> Open Studio · Click any image to zoom</div>`
+        : ''
+    }`;
+
+  focusedCardIdx = -1;
+  el.innerHTML = topBar + toolbarHtml + `<div id="cardsListWrap">${buildCardsListHtml(items, activeTab)}</div>`;
 }
 
 function switchTab(tabName) {
@@ -2687,6 +2779,50 @@ document.getElementById('content').addEventListener('click', async (e) => {
         body: JSON.stringify({ id: 'all', action: 'clear_queue', langMode }),
       })
     );
+    return;
+  }
+
+  if (e.target.classList.contains('f-type-pill')) {
+    listFilterType = e.target.dataset.ftype || 'all';
+    document.querySelectorAll('.f-type-pill').forEach((b) => b.classList.toggle('active', b.dataset.ftype === listFilterType));
+    const wrap = document.getElementById('cardsListWrap');
+    const items = activeTab === 'queue' ? modeQueue() : activeTab === 'approved' ? modeApproved() : modeDeclined();
+    if (wrap) wrap.innerHTML = buildCardsListHtml(items, activeTab);
+    return;
+  }
+
+  if (e.target.classList.contains('f-plat-pill')) {
+    listFilterPlatform = e.target.dataset.fplat || 'all';
+    document.querySelectorAll('.f-plat-pill').forEach((b) => b.classList.toggle('active', b.dataset.fplat === listFilterPlatform));
+    const wrap = document.getElementById('cardsListWrap');
+    const items = activeTab === 'queue' ? modeQueue() : activeTab === 'approved' ? modeApproved() : modeDeclined();
+    if (wrap) wrap.innerHTML = buildCardsListHtml(items, activeTab);
+    return;
+  }
+
+  if (e.target.id === 'copyBriefBtn') {
+    const items = modeApproved();
+    if (!items.length) return;
+    const text = buildApprovedMarkdownBrief(items);
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Copied Markdown Edit Brief to clipboard ✓');
+    } catch {
+      showToast('Clipboard blocked — use Download JSON instead.');
+    }
+    return;
+  }
+
+  const zoomImg = e.target.closest('.media-box > img');
+  if (zoomImg) {
+    const modal = document.getElementById('lightboxModal');
+    const lbImg = document.getElementById('lightboxImg');
+    const lbTitle = document.getElementById('lightboxTitle');
+    if (modal && lbImg) {
+      lbImg.src = zoomImg.src;
+      lbTitle.textContent = zoomImg.alt || zoomImg.closest('.card')?.querySelector('.f-title')?.value || 'Meme Preview';
+      modal.classList.remove('hidden');
+    }
     return;
   }
 
@@ -3425,6 +3561,48 @@ document.getElementById('content').addEventListener('change', (e) => {
       mobileFiltersBtn.textContent = open ? '⚙️ Hide Filters ▴' : '⚙️ Filters ▾';
     });
   }
+
+  document.getElementById('content').addEventListener('input', (e) => {
+    if (e.target.id !== 'listFilterInput') return;
+    listFilterQuery = e.target.value;
+    const wrap = document.getElementById('cardsListWrap');
+    if (!wrap) return;
+    const items = activeTab === 'queue' ? modeQueue() : activeTab === 'approved' ? modeApproved() : modeDeclined();
+    wrap.innerHTML = buildCardsListHtml(items, activeTab);
+  });
+
+  const lbModal = document.getElementById('lightboxModal');
+  const lbClose = document.getElementById('lightboxCloseBtn');
+  if (lbModal && lbClose) {
+    lbClose.addEventListener('click', () => lbModal.classList.add('hidden'));
+    lbModal.addEventListener('click', (e) => {
+      if (e.target === lbModal) lbModal.classList.add('hidden');
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && lbModal && !lbModal.classList.contains('hidden')) {
+      lbModal.classList.add('hidden');
+      return;
+    }
+    const tag = document.activeElement?.tagName;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!['queue', 'approved', 'declined'].includes(activeTab)) return;
+    const cards = [...document.querySelectorAll('#cardsListWrap > .card')];
+    if (!cards.length) return;
+    const k = e.key.toLowerCase();
+    if (k === 'j' || k === 'k') {
+      e.preventDefault();
+      focusedCardIdx = k === 'j' ? Math.min(cards.length - 1, focusedCardIdx + 1) : Math.max(0, focusedCardIdx <= 0 ? 0 : focusedCardIdx - 1);
+      cards.forEach((c, idx) => c.classList.toggle('kb-focused', idx === focusedCardIdx));
+      cards[focusedCardIdx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (focusedCardIdx >= 0 && cards[focusedCardIdx]) {
+      const card = cards[focusedCardIdx];
+      if (k === 'a') card.querySelector('.do-approve, .do-approve-declined')?.click();
+      else if (k === 'd') card.querySelector('.do-decline')?.click();
+      else if (k === 's') card.querySelector('.do-open-studio')?.click();
+    }
+  });
 })();
 
 async function loadState(skipIntroRender = false) {
