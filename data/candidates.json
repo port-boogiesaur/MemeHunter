@@ -1,1 +1,118 @@
-[]
+[
+  {
+    "id": "rd_bed556fe9b",
+    "platform": "reddit",
+    "subsource": "r/cursedcomments",
+    "mediaType": "image",
+    "title": "cursed_suffix",
+    "mediaUrl": "https://i.redd.it/ycnr6atj1z7i1.png",
+    "thumbUrl": "https://i.redd.it/ycnr6atj1z7i1.png",
+    "sourceUrl": "https://redd.it/1ymi09b",
+    "score": 208,
+    "era": "recent",
+    "archetype": "surreal_non_sequitur",
+    "revealMode": "crop_reveal",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "cursed_suffix"
+      },
+      {
+        "speaker": "punchline",
+        "preset": "squeaky_kid",
+        "text": "Reply or twist..."
+      }
+    ],
+    "fetchedAt": "2026-12-23T04:15:32.037Z"
+  },
+  {
+    "id": "bi_8e23cbfd58",
+    "platform": "facebook",
+    "subsource": "web:facebook",
+    "mediaType": "image",
+    "title": "Facebook",
+    "mediaUrl": "https://www.argaam.com/content/images/facebook-logo.png",
+    "thumbUrl": "https://www.argaam.com/content/images/facebook-logo.png",
+    "sourceUrl": "https://www.argaam.com/content/images/facebook-logo.png",
+    "score": 100,
+    "era": "any",
+    "archetype": "surreal_non_sequitur",
+    "revealMode": "crop_reveal",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Facebook"
+      },
+      {
+        "speaker": "punchline",
+        "preset": "squeaky_kid",
+        "text": "Reply or twist..."
+      }
+    ],
+    "fetchedAt": "2026-12-23T04:15:32.037Z"
+  },
+  {
+    "id": "bi_aecfdf4035",
+    "platform": "tiktok",
+    "subsource": "web:tiktok",
+    "mediaType": "image",
+    "title": "Condomínio Residencial More | ALPHAVILLE - SP",
+    "mediaUrl": "https://www.casasalphaville.com.br/wp-content/uploads/2022/07/1691751088logo-tiktok-png-1024x1024.png",
+    "thumbUrl": "https://www.casasalphaville.com.br/wp-content/uploads/2022/07/1691751088logo-tiktok-png-1024x1024.png",
+    "sourceUrl": "https://www.casasalphaville.com.br/wp-content/uploads/2022/07/1691751088logo-tiktok-png-1024x1024.png",
+    "score": 100,
+    "era": "any",
+    "archetype": "surreal_non_sequitur",
+    "revealMode": "crop_reveal",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Condomínio Residencial More | ALPHAVILLE - SP"
+      },
+      {
+        "speaker": "punchline",
+        "preset": "squeaky_kid",
+        "text": "Reply or twist..."
+      }
+    ],
+    "fetchedAt": "2026-12-23T04:15:32.037Z"
+  },
+  {
+    "id": "bi_e0e404ec00",
+    "platform": "x",
+    "subsource": "web:x",
+    "mediaType": "image",
+    "title": "Santa Merry Christmas GIF - Santa Merry Christmas Dab - Discover ...",
+    "mediaUrl": "https://media.tenor.com/_vuYnT78nmYAAAAd/santa-merry-christmas.gif",
+    "thumbUrl": "https://media.tenor.com/_vuYnT78nmYAAAAd/santa-merry-christmas.gif",
+    "sourceUrl": "https://media.tenor.com/_vuYnT78nmYAAAAd/santa-merry-christmas.gif",
+    "score": 100,
+    "era": "any",
+    "archetype": "surreal_non_sequitur",
+    "revealMode": "crop_reveal",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Santa Merry Christmas GIF - Santa Merry Christmas Dab - Discover ..."
+      },
+      {
+        "speaker": "punchline",
+        "preset": "squeaky_kid",
+        "text": "Reply or twist..."
+      }
+    ],
+    "fetchedAt": "2026-12-23T04:15:32.037Z"
+  }
+]
