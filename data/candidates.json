@@ -918,40 +918,6 @@
     "fetchedAt": "2026-12-23T06:06:49.519Z"
   },
   {
-    "id": "yt_acdceb736d",
-    "platform": "video",
-    "subsource": "YouTube (15:58)",
-    "mediaType": "video",
-    "videoProvider": "youtube",
-    "youtubeId": "1UmpoaHGo5Q",
-    "title": "Out of Context Memes YLYL 1",
-    "mediaUrl": "https://www.youtube.com/watch?v=1UmpoaHGo5Q",
-    "thumbUrl": "https://i.ytimg.com/vi/1UmpoaHGo5Q/hqdefault.jpg?sqp=-oaymwEcCOADEI4CSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDKbiMnfejbyiNOYUhITPCTb4ZbuA",
-    "sourceUrl": "https://www.youtube.com/watch?v=1UmpoaHGo5Q",
-    "score": 1000,
-    "era": "any",
-    "durationSec": 958,
-    "clipStart": 0,
-    "clipEnd": 12,
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "video_clip",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "Out of Context Memes YLYL 1"
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T05:25:56.839Z"
-  },
-  {
     "id": "yt_3ef2b491ed",
     "platform": "video",
     "subsource": "YouTube (9:44)",
