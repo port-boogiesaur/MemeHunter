@@ -7,18 +7,18 @@
   "ph": {
     "hasStartedOnce": true,
     "activeEpisode": {
-      "id": "ep_ph_1",
-      "number": 1,
+      "id": "ep_ph_2",
+      "number": 2,
       "langMode": "ph",
-      "summary": "Sarge Kentoy Bisaya Vines",
+      "summary": "Pinoy Compilation Draft",
       "customSummary": false,
-      "name": "Episode 1 - Sarge Kentoy Bisaya Vines",
-      "saved": true,
+      "name": "Episode 2 - Pinoy Compilation Draft",
+      "saved": false,
       "dirty": false,
-      "itemCount": 1,
-      "spliceCount": 1,
-      "createdAt": "2026-12-23T07:25:51.489Z",
-      "updatedAt": "2026-12-23T07:25:56.939Z"
+      "itemCount": 0,
+      "spliceCount": 0,
+      "createdAt": "2026-12-23T07:25:59.417Z",
+      "updatedAt": "2026-12-23T07:25:59.417Z"
     },
     "savedEpisodes": [
       {
