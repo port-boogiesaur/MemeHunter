@@ -1,0 +1,196 @@
+import crypto from 'node:crypto';
+import { readData, writeMultipleData } from '../lib/store.js';
+
+function makeId(seed) {
+  return `link_${crypto.createHash('md5').update(String(seed)).digest('hex').slice(0, 10)}`;
+}
+
+function detectLinkMetadata(rawUrl) {
+  const url = rawUrl.trim();
+  const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  if (ytMatch) {
+    return {
+      platform: 'youtube',
+      subsource: 'Pasted Link (YouTube)',
+      mediaType: 'video',
+      videoProvider: 'youtube',
+      youtubeId: ytMatch[1],
+      thumbUrl: `https://i.ytimg.com/vi/${ytMatch[1]}/hqdefault.jpg`,
+    };
+  }
+
+  const ttMatch = url.match(/tiktok\.com\/(?:@[^/]+\/video\/|v\/)(\d+)/);
+  if (ttMatch || /tiktok\.com/i.test(url)) {
+    return {
+      platform: 'tiktok',
+      subsource: 'Pasted Link (TikTok)',
+      mediaType: 'video',
+      videoProvider: ttMatch ? 'tiktok' : 'external',
+      ...(ttMatch ? { tiktokId: ttMatch[1] } : {}),
+      thumbUrl: '',
+    };
+  }
+
+  const dmMatch = url.match(/dailymotion\.com\/video\/([a-zA-Z0-9]+)/);
+  if (dmMatch) {
+    return {
+      platform: 'dailymotion',
+      subsource: 'Pasted Link (Dailymotion)',
+      mediaType: 'video',
+      videoProvider: 'dailymotion',
+      dailymotionId: dmMatch[1],
+      thumbUrl: '',
+    };
+  }
+
+  if (/\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(url)) {
+    return {
+      platform: 'reddit',
+      subsource: 'Pasted Image Link',
+      mediaType: 'image',
+      thumbUrl: url,
+    };
+  }
+
+  if (/\.(mp4|webm|mov)(\?.*)?$/i.test(url)) {
+    return {
+      platform: 'video',
+      subsource: 'Pasted MP4 Link',
+      mediaType: 'video',
+      videoProvider: 'direct_mp4',
+      thumbUrl: '',
+    };
+  }
+
+  if (/facebook\.com|fb\.watch/i.test(url)) {
+    return {
+      platform: 'facebook',
+      subsource: 'Pasted Link (Facebook)',
+      mediaType: 'video',
+      videoProvider: 'external',
+      thumbUrl: '',
+    };
+  }
+
+  if (/instagram\.com/i.test(url)) {
+    return {
+      platform: 'tiktok',
+      subsource: 'Pasted Link (Instagram)',
+      mediaType: 'video',
+      videoProvider: 'external',
+      thumbUrl: '',
+    };
+  }
+
+  if (/x\.com|twitter\.com/i.test(url)) {
+    return {
+      platform: 'x',
+      subsource: 'Pasted Link (X/Twitter)',
+      mediaType: 'video',
+      videoProvider: 'external',
+      thumbUrl: '',
+    };
+  }
+
+  return {
+    platform: 'video',
+    subsource: 'Pasted Link',
+    mediaType: 'video',
+    videoProvider: 'external',
+    thumbUrl: '',
+  };
+}
+
+async function fetchOEmbedTitle(url, provider) {
+  try {
+    let ep = null;
+    if (provider === 'youtube') ep = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
+    else if (provider === 'tiktok') ep = `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`;
+    if (!ep) return null;
+    const res = await fetch(ep, { signal: AbortSignal.timeout(2500) });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json.title || null;
+  } catch {
+    return null;
+  }
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  try {
+    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    const url = String(body.url || '').trim();
+    if (!url || !/^https?:\/\//i.test(url)) {
+      return res.status(400).json({ error: 'Valid http(s) URL is required' });
+    }
+
+    const langMode = body.langMode === 'ph' ? 'ph' : 'en';
+    const destination = body.destination === 'queue' ? 'queue' : 'approved';
+    const meta = detectLinkMetadata(url);
+
+    let title = String(body.title || '').trim();
+    if (!title) {
+      title = (await fetchOEmbedTitle(url, meta.videoProvider)) || `Pasted ${meta.platform} find`;
+    }
+
+    const id = makeId(`${langMode}_${url}`);
+    const clipStart = Math.max(0, Number(body.clipStart || 0));
+    const clipEnd = Math.max(clipStart + 1, Number(body.clipEnd || 15));
+    const userComment = String(body.userComment || '').trim();
+
+    const item = {
+      id,
+      ...meta,
+      langMode,
+      editStyle: langMode === 'ph' ? 'pinoy_vid_cut' : 'caldruki_meme',
+      addedByLink: true,
+      title,
+      mediaUrl: url,
+      sourceUrl: url,
+      score: 9999,
+      era: 'any',
+      archetype: body.archetype || (langMode === 'ph' ? 'pinoy_kanto_random' : 'surreal_non_sequitur'),
+      revealMode: meta.mediaType === 'video' ? 'video_clip' : 'crop_reveal',
+      formatTarget: body.formatTarget || 'both',
+      reactionCutaway: 'none',
+      userComment,
+      ...(meta.mediaType === 'video' ? { clipStart, clipEnd, durationSec: Math.max(60, clipEnd) } : {}),
+      lines: userComment
+        ? [{ speaker: 'instruction', preset: 'narrator_deadpan', text: userComment }]
+        : [{ speaker: 'setup', preset: 'narrator_deadpan', text: title }],
+      fetchedAt: new Date().toISOString(),
+    };
+
+    if (destination === 'queue') {
+      const queue = await readData('candidates', []);
+      const nextQueue = [item, ...queue.filter((x) => x.id !== id)];
+      await writeMultipleData({ candidates: nextQueue }, `feat(link:${langMode}): queue pasted link ${id}`);
+      return res.status(200).json({ ok: true, item, destination });
+    }
+
+    const approvedKey = langMode === 'ph' ? 'approved-pinoy' : 'approved-memes';
+    const [approved, decisions] = await Promise.all([
+      readData(approvedKey, []),
+      readData('decisions', { approvedIds: [], declinedIds: [] }),
+    ]);
+
+    item.approvedAt = new Date().toISOString();
+    item.status = 'approved_for_edit';
+
+    const nextApproved = [item, ...approved.filter((x) => x.id !== id)];
+    decisions.approvedIds = decisions.approvedIds || [];
+    if (!decisions.approvedIds.includes(id)) decisions.approvedIds.push(id);
+
+    await writeMultipleData(
+      { [approvedKey]: nextApproved, decisions },
+      `feat(link:${langMode}): save pasted link ${id} to ${approvedKey}`
+    );
+
+    return res.status(200).json({ ok: true, item, destination });
+  } catch (err) {
+    return res.status(err.code === 'READONLY_CLOUD' ? 409 : 500).json({ error: err.message, code: err.code });
+  }
+}

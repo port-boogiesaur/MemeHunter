@@ -42,15 +42,20 @@
     <div class="console-card">
       <div class="mode-banner" id="modeBanner">
         <span id="modeBannerTitle">Caldruki EN Brainrot Mode</span>
-        <span class="banner-sub" id="modeBannerSub">Images + Video fallback across Reddit, Facebook, TikTok, X &amp; Classic Archives</span>
+        <span class="banner-sub" id="modeBannerSub">Zero politics · Images + Video fallback across Reddit, Facebook, TikTok, X &amp; Classic Archives</span>
       </div>
 
       <div class="search-grid">
         <div class="input-wrap">
-          <input id="queryInput" type="text" placeholder="Search memes or vibes (e.g. 'how fast parking ticket', '2014 vine', 'cursed dog')..." />
+          <input id="queryInput" type="text" placeholder="Search memes (non-political) or drop a keyword..." />
         </div>
         <select id="humorSelect">
           <option value="">All Humors / Free Query</option>
+        </select>
+        <select id="phLangSelect" class="hidden" title="Tagalog / Bisaya Dialect Filter">
+          <option value="mix">Tagalog + Bisaya (Mix)</option>
+          <option value="tagalog">Tagalog Only</option>
+          <option value="bisaya">Bisaya / Cebuano Only</option>
         </select>
         <select id="eraSelect">
           <option value="any">Any Era</option>
@@ -74,6 +79,22 @@
         <label class="chip active" data-p="x"><input type="checkbox" value="x" checked /> X / Twitter</label>
         <label class="chip active" data-p="old_archive"><input type="checkbox" value="old_archive" checked /> Old / Classic Archive</label>
         <label class="chip" data-p="video"><input type="checkbox" value="video" /> YouTube / Video Clips</label>
+      </div>
+
+      <div class="paste-link-card">
+        <div class="paste-head">
+          <span class="paste-title">🔗 Found a banger while scrolling? Paste its link so the agent downloads &amp; edits it:</span>
+        </div>
+        <div class="paste-grid">
+          <input id="pasteUrlInput" type="url" placeholder="Paste TikTok / YouTube / Facebook / IG / X / direct video or image link..." />
+          <input id="pasteStartInput" type="number" min="0" placeholder="Start (s)" title="Optional start time in seconds" />
+          <input id="pasteEndInput" type="number" min="1" placeholder="End (s)" title="Optional end time in seconds" />
+          <input id="pasteCommentInput" type="text" placeholder="Comment / Edit instructions for this clip (optional)..." />
+          <div class="paste-btns">
+            <button type="button" id="pasteApproveBtn" class="btn btn-approve btn-sm">Save to Approved ✓</button>
+            <button type="button" id="pasteQueueBtn" class="btn btn-sm">+ Queue</button>
+          </div>
+        </div>
       </div>
 
       <div id="statusBar" class="status-bar">Ready.</div>

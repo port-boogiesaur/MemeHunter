@@ -8,6 +8,7 @@ import stateHandler from './api/state.js';
 import huntHandler from './api/hunt.js';
 import decideHandler from './api/decide.js';
 import humorsHandler from './api/humors.js';
+import addLinkHandler from './api/add-link.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -55,6 +56,7 @@ const ROUTES = {
   '/api/hunt': huntHandler,
   '/api/decide': decideHandler,
   '/api/humors': humorsHandler,
+  '/api/add-link': addLinkHandler,
 };
 
 const server = http.createServer(async (req, res) => {

@@ -1,4 +1,4 @@
-import { readData, writeData } from '../lib/store.js';
+import { readData, writeMultipleData } from '../lib/store.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -8,7 +8,7 @@ export default async function handler(req, res) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
     const { id, action, updates, itemSnapshot } = body;
 
-    if (!id || !['approve', 'decline', 'remove_approved', 'clear_queue'].includes(action)) {
+    if (!id || !['approve', 'decline', 'remove_approved', 'update_approved', 'clear_queue'].includes(action)) {
       return res.status(400).json({ error: 'Invalid action or id' });
     }
 
@@ -24,24 +24,30 @@ export default async function handler(req, res) {
 
     if (action === 'clear_queue') {
       const targetMode = body.langMode;
-      const nextQueue = targetMode
-        ? queue.filter((x) => (x.langMode || 'en') !== targetMode)
-        : [];
-      await writeData('candidates', nextQueue, `chore(queue): clear ${targetMode || 'all'} queue`);
+      const nextQueue = targetMode ? queue.filter((x) => (x.langMode || 'en') !== targetMode) : [];
+      await writeMultipleData({ candidates: nextQueue }, `chore(queue): clear ${targetMode || 'all'} queue`);
       return res.status(200).json({ ok: true, queueCount: nextQueue.length });
+    }
+
+    if (action === 'update_approved') {
+      const isPh = body.langMode === 'ph' || approvedPinoy.some((x) => x.id === id);
+      const key = isPh ? 'approved-pinoy' : 'approved-memes';
+      const list = isPh ? approvedPinoy : approvedEn;
+      const updatedList = list.map((x) => (x.id === id ? { ...x, ...(updates || {}) } : x));
+      await writeMultipleData({ [key]: updatedList }, `chore(${key}): update comment/cut on ${id}`);
+      return res.status(200).json({ ok: true });
     }
 
     if (action === 'remove_approved') {
       const isPh = body.langMode === 'ph' || approvedPinoy.some((x) => x.id === id);
+      const patch = { decisions };
       if (isPh) {
-        approvedPinoy = approvedPinoy.filter((x) => x.id !== id);
-        await writeData('approved-pinoy', approvedPinoy, `chore(approved-pinoy): remove ${id}`);
+        patch['approved-pinoy'] = approvedPinoy.filter((x) => x.id !== id);
       } else {
-        approvedEn = approvedEn.filter((x) => x.id !== id);
-        await writeData('approved-memes', approvedEn, `chore(approved): remove ${id}`);
+        patch['approved-memes'] = approvedEn.filter((x) => x.id !== id);
       }
       decisions.approvedIds = decisions.approvedIds.filter((x) => x !== id);
-      await writeData('decisions', decisions, `chore(decisions): remove ${id}`);
+      await writeMultipleData(patch, `chore(approved): remove ${id}`);
       return res.status(200).json({ ok: true });
     }
 
@@ -53,6 +59,11 @@ export default async function handler(req, res) {
     const itemMode = body.langMode || found.langMode || 'en';
     queue = queue.filter((x) => x.id !== id);
 
+    const patch = {
+      candidates: queue,
+      decisions,
+    };
+
     if (action === 'approve') {
       const merged = {
         ...found,
@@ -62,25 +73,20 @@ export default async function handler(req, res) {
         status: 'approved_for_edit',
       };
       if (itemMode === 'ph') {
-        approvedPinoy = [merged, ...approvedPinoy.filter((x) => x.id !== id)];
-        await writeData('approved-pinoy', approvedPinoy, `feat(approved-pinoy): approve video ${id}`);
+        patch['approved-pinoy'] = [merged, ...approvedPinoy.filter((x) => x.id !== id)];
       } else {
-        approvedEn = [merged, ...approvedEn.filter((x) => x.id !== id)];
-        await writeData('approved-memes', approvedEn, `feat(approved): approve meme ${id}`);
+        patch['approved-memes'] = [merged, ...approvedEn.filter((x) => x.id !== id)];
       }
       if (!decisions.approvedIds.includes(id)) decisions.approvedIds.push(id);
     } else {
       if (!decisions.declinedIds.includes(id)) decisions.declinedIds.push(id);
     }
 
-    await writeData('candidates', queue, `chore(queue): ${action} ${id}`);
-    await writeData('decisions', decisions, `chore(decisions): ${action} ${id}`);
+    await writeMultipleData(patch, `chore(decide:${itemMode}): ${action} ${id}`);
 
     return res.status(200).json({
       ok: true,
       queueCount: queue.length,
-      approvedEnCount: approvedEn.length,
-      approvedPinoyCount: approvedPinoy.length,
     });
   } catch (err) {
     return res.status(err.code === 'READONLY_CLOUD' ? 409 : 500).json({ error: err.message, code: err.code });

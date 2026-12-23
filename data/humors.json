@@ -3,10 +3,10 @@
     "id": "confidently_wrong",
     "langMode": "en",
     "name": "Confidently Wrong",
-    "description": "Zero reading comprehension or blatantly wrong logic spoken with total confidence (e.g., asking how fast on a parking ticket).",
+    "description": "Zero reading comprehension or blatantly wrong logic spoken with total confidence (non-political only).",
     "keywords": ["how fast", "it's light btw", "when he's dead", "confidently incorrect", "did not read"],
     "platforms": ["reddit", "tiktok", "x", "facebook"],
-    "subreddits": ["confidentlyincorrect", "facepalm", "clevercomebacks", "rareinsults"],
+    "subreddits": ["rareinsults", "comedyheaven", "technicallythetruth"],
     "era": "any",
     "defaultRevealMode": "comment_chain",
     "defaultLines": [
@@ -21,7 +21,7 @@
     "description": "Hyper-literal replies or absurdly calm over-explanations of obvious jokes.",
     "keywords": ["literally", "technically the truth", "a different one", "let me be clear"],
     "platforms": ["reddit", "x", "tiktok"],
-    "subreddits": ["technicallythetruth", "antimeme", "comedyheaven"],
+    "subreddits": ["technicallythetruth", "comedyheaven"],
     "era": "any",
     "defaultRevealMode": "comment_chain",
     "defaultLines": [
@@ -34,9 +34,9 @@
     "langMode": "en",
     "name": "Bait & Switch / Fake Deep",
     "description": "Emotional or serious setup undercut by a shameless troll punchline.",
-    "keywords": ["plot twist", "just kidding", "two sentence horror", "rest in peace", "had us in the first half"],
+    "keywords": ["plot twist", "just kidding", "two sentence horror", "had us in the first half"],
     "platforms": ["reddit", "x", "facebook", "old_archive"],
-    "subreddits": ["TwoSentenceHorror", "holup", "unexpected", "texts"],
+    "subreddits": ["TwoSentenceHorror", "texts"],
     "era": "any",
     "defaultRevealMode": "text_reveal",
     "defaultLines": [
@@ -51,7 +51,7 @@
     "description": "Normal caption paired with unsettling, uncanny, or bizarre imagery.",
     "keywords": ["cursed image", "uncanny", "blursed", "facebook marketplace weird", "weird creature"],
     "platforms": ["reddit", "facebook", "old_archive"],
-    "subreddits": ["comedyheaven", "shitposting", "blursedimages", "insanepeoplefacebook"],
+    "subreddits": ["comedyheaven", "shitposting"],
     "era": "any",
     "defaultRevealMode": "crop_reveal",
     "defaultLines": [
@@ -74,73 +74,73 @@
     ]
   },
   {
-    "id": "pinoy_dogshow",
+    "id": "pinoy_kanto_random",
     "langMode": "ph",
-    "name": "Pinoy Dogshow & Barkada Banter",
-    "description": "Unfiltered Pinoy dogshow, barkada roasting, and Filipino mentality core try-not-to-laugh clips.",
-    "keywords": ["pinoy dogshow funny viral", "filipino mentality core try not to laugh", "pinoy bardagulan meme clip"],
+    "name": "Raw Kanto & Random Encounters",
+    "description": "Unstaged, unscripted kanto/street Pinoy random moments caught on cam (no podcasts, no studio setup).",
+    "keywords": ["laughtrip sa kanto caught on cam", "kalokohan pinoy random encounter", "tambay laughtrip pinoy"],
     "platforms": ["video", "tiktok", "facebook"],
     "subreddits": [],
     "era": "any",
     "defaultRevealMode": "video_clip",
     "defaultLines": [
-      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Cut the funniest 5-12s reaction / punchline." }
+      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Cut the raw funniest 5-12s reaction." }
     ]
   },
   {
-    "id": "pinoy_kanto_chaos",
+    "id": "bisaya_binuang",
     "langMode": "ph",
-    "name": "Kanto & Street Out-of-Context",
-    "description": "Random barangay/street Pinoy chaos, sudden plot twists, and unexpected Filipino moments.",
-    "keywords": ["pinoy funny viral moments", "pinoy core meme video", "filipino street funny clip"],
+    "name": "Bisaya / Cebuano Raw Binuang",
+    "description": "Authentic Visayan / Cebuano street humor, yatis/binuang moments, and raw Bisdak viral clips.",
+    "keywords": ["bisaya funny binuang caught on cam", "yatis bisaya katawa viral", "cebuano laughtrip binuang"],
     "platforms": ["video", "tiktok", "facebook"],
     "subreddits": [],
     "era": "any",
     "defaultRevealMode": "video_clip",
     "defaultLines": [
-      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Clip note or Tagalog caption hook..." }
+      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Bisaya caption / punchline cut note..." }
     ]
   },
   {
-    "id": "pinoy_conyo_skit",
+    "id": "pinoy_jeep_motor",
     "langMode": "ph",
-    "name": "Conyo, Hugot & Parody Skits",
-    "description": "OA Pinoy teleserye parodies, conyo Taglish skits, and viral Tagalog dubs.",
-    "keywords": ["pinoy funny skit parody", "conyo tagalog funny video", "pinoy hugot funny meme"],
+    "name": "Jeepney, Tricycle & Street Chaos",
+    "description": "Commute kalokohan, funny jeepney passengers, palengke encounters, and raw road comedy.",
+    "keywords": ["jeepney laughtrip pinoy caught on cam", "tricycle kalokohan funny", "multicab bisaya katawa"],
     "platforms": ["video", "tiktok", "facebook"],
     "subreddits": [],
     "era": "any",
     "defaultRevealMode": "video_clip",
     "defaultLines": [
-      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Punchline timing / subtitle note..." }
+      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Cut right before the sudden chaos..." }
     ]
   },
   {
-    "id": "pinoy_classic_throwback",
+    "id": "pinoy_cctv_gulat",
     "langMode": "ph",
-    "name": "Classic Old Pinoy Viral (2010-2020)",
-    "description": "Old-school Filipino viral videos, classic Pinoy memes, and nostalgic Tagalog funny clips.",
-    "keywords": ["classic pinoy funny viral video throwback", "pinoy memes funny videos", "old pinoy viral clip"],
+    "name": "CCTV Fails, Gulat & Lutang",
+    "description": "Raw sari-sari store CCTV moments, barkada gulat/pranks, and authentic lutang fails.",
+    "keywords": ["pinoy gulat cctv laughtrip", "lutang moments pinoy kalokohan", "sari sari store funny caught on cam"],
+    "platforms": ["video", "tiktok", "facebook"],
+    "subreddits": [],
+    "era": "any",
+    "defaultRevealMode": "video_clip",
+    "defaultLines": [
+      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Highlight cut timing..." }
+    ]
+  },
+  {
+    "id": "pinoy_classic_raw",
+    "langMode": "ph",
+    "name": "Classic Raw Pinoy / Bisaya (2010-2020)",
+    "description": "Old low-res raw Filipino & Bisaya viral clips from early FB/YouTube days (no podcasts).",
+    "keywords": ["classic pinoy kalokohan caught on cam throwback", "old bisaya funny binuang viral", "lumang pinoy laughtrip video"],
     "platforms": ["video", "old_archive", "facebook"],
     "subreddits": [],
     "era": "classic",
     "defaultRevealMode": "video_clip",
     "defaultLines": [
-      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Throwback highlight cut..." }
-    ]
-  },
-  {
-    "id": "pinoy_gaming_trashtalk",
-    "langMode": "ph",
-    "name": "Pinoy Comshop & Gaming Rage",
-    "description": "Comshop trashtalk, MLBB / Valorant Pinoy funny voice comms, and Filipino streamer rage.",
-    "keywords": ["pinoy gaming funny moments tagalog", "comshop trashtalk funny pinoy", "pinoy streamer funny clip"],
-    "platforms": ["video", "tiktok", "facebook"],
-    "subreddits": [],
-    "era": "any",
-    "defaultRevealMode": "video_clip",
-    "defaultLines": [
-      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Peak rage / funny coms cut..." }
+      { "speaker": "clip_note", "preset": "narrator_deadpan", "text": "Classic throwback cut..." }
     ]
   }
 ]

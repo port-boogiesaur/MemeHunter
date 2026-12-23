@@ -19,6 +19,41 @@ let state = {
 let activeTab = 'queue';
 let langMode = localStorage.getItem('memehunter_lang_mode') === 'ph' ? 'ph' : 'en';
 
+// Serial background sync queue so rapid Approve/Decline clicks happen in 0ms without GitHub 409 conflicts
+let syncChain = Promise.resolve();
+let pendingSyncCount = 0;
+
+function updateSyncBadge() {
+  const badge = document.getElementById('storageBadge');
+  if (pendingSyncCount > 0) {
+    badge.textContent = `Syncing (${pendingSyncCount})...`;
+    badge.className = 'badge syncing';
+  } else if (state.storageMode === 'github') {
+    badge.textContent = 'Synced: GitHub Repo';
+    badge.className = 'badge ok';
+  } else if (state.storageMode === 'local') {
+    badge.textContent = 'Local Repo Mode';
+    badge.className = 'badge ok';
+  } else {
+    badge.textContent = 'Cloud Read-Only';
+    badge.className = 'badge warn';
+  }
+}
+
+function enqueueSync(fn, onErrorMsg) {
+  pendingSyncCount++;
+  updateSyncBadge();
+  syncChain = syncChain
+    .then(() => fn())
+    .catch((err) => {
+      showToast(`${onErrorMsg || 'Sync failed'}: ${err.message}`);
+    })
+    .finally(() => {
+      pendingSyncCount = Math.max(0, pendingSyncCount - 1);
+      updateSyncBadge();
+    });
+}
+
 function esc(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;',
@@ -35,7 +70,7 @@ function showToast(msg) {
   t.className = 'toast';
   t.textContent = msg;
   wrap.appendChild(t);
-  setTimeout(() => t.remove(), 3400);
+  setTimeout(() => t.remove(), 3000);
 }
 
 function setStatus(msg) {
@@ -64,6 +99,12 @@ function selectedPlatforms() {
     .map((i) => i.value);
 }
 
+function updateTabCounts() {
+  const isPh = langMode === 'ph';
+  document.getElementById('tabQueue').textContent = `Review Queue (${modeQueue().length})`;
+  document.getElementById('tabApproved').textContent = `${isPh ? 'Approved Pinoy Vids' : 'Approved Pack'} (${modeApproved().length})`;
+}
+
 function applyModeChrome() {
   const isPh = langMode === 'ph';
   document.body.classList.toggle('ph-mode', isPh);
@@ -73,26 +114,28 @@ function applyModeChrome() {
   const bannerTitle = document.getElementById('modeBannerTitle');
   const bannerSub = document.getElementById('modeBannerSub');
   const mediaSel = document.getElementById('mediaModeSelect');
+  const phLangSel = document.getElementById('phLangSelect');
   const queryIn = document.getElementById('queryInput');
   const huntLabel = document.getElementById('huntBtnLabel');
 
   if (isPh) {
-    bannerTitle.textContent = '🇵🇭 Pinoy Vid Mode — Funny Filipino Videos Only (Separate Edit Workflow)';
-    bannerSub.textContent = 'Videos-only search across YouTube, TikTok, Facebook, Dailymotion & Pinoy throwbacks · Saves to data/approved-pinoy.json';
+    bannerTitle.textContent = '🇵🇭 Pinoy Raw Vid Mode — Tagalog & Bisaya Encounters (Zero Podcasts)';
+    bannerSub.textContent = 'Raw street/kanto clips only across TikTok, Facebook, YouTube & Classics · Saves to data/approved-pinoy.json';
     mediaSel.value = 'videos_only';
     mediaSel.disabled = true;
-    queryIn.placeholder = "Search Pinoy humor vids (e.g. 'pinoy dogshow', 'filipino mentality core', 'comshop trashtalk')...";
+    phLangSel.classList.remove('hidden');
+    queryIn.placeholder = "Search Tagalog/Bisaya raw vids (e.g. 'jeepney', 'bisaya binuang', 'kanto caught on cam')...";
     huntLabel.textContent = 'Hunt Pinoy Vids';
   } else {
-    bannerTitle.textContent = '🇺🇸 Caldruki EN Mode — Screenshots & Meme Cuts';
-    bannerSub.textContent = 'Images + Video fallback across Reddit, Facebook, TikTok, X & Classic Archives · Saves to data/approved-memes.json';
+    bannerTitle.textContent = '🇺🇸 Caldruki EN Mode — Zero-Politics Memes & Cuts';
+    bannerSub.textContent = 'Non-political Images + Video fallback across Reddit, Facebook, TikTok, X & Classics · Saves to data/approved-memes.json';
     mediaSel.disabled = false;
     if (mediaSel.value === 'videos_only') mediaSel.value = 'images_then_video';
-    queryIn.placeholder = "Search memes or vibes (e.g. 'how fast parking ticket', '2014 vine', 'cursed dog')...";
+    phLangSel.classList.add('hidden');
+    queryIn.placeholder = "Search EN memes (zero politics — e.g. 'parking ticket', '2014 vine', 'cursed dog')...";
     huntLabel.textContent = 'Hunt Memes';
   }
 
-  // Toggle platform chips cleanly per mode
   const redditChip = document.querySelector('#platformChips [data-p="reddit"]');
   const xChip = document.querySelector('#platformChips [data-p="x"]');
   const videoChip = document.querySelector('#platformChips [data-p="video"] input');
@@ -112,12 +155,11 @@ function applyModeChrome() {
   const list = modeHumors();
   const prevVal = humorSel.value;
   humorSel.innerHTML =
-    `<option value="">All ${isPh ? 'Pinoy' : 'EN'} Humors / Free Query</option>` +
+    `<option value="">All ${isPh ? 'Pinoy/Bisaya' : 'EN'} Humors / Free Query</option>` +
     list.map((h) => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('');
   if (list.some((h) => h.id === prevVal)) humorSel.value = prevVal;
 
-  document.getElementById('tabQueue').textContent = `Review Queue (${modeQueue().length})`;
-  document.getElementById('tabApproved').textContent = `${isPh ? 'Approved Pinoy Vids' : 'Approved Pack'} (${modeApproved().length})`;
+  updateTabCounts();
 }
 
 document.getElementById('modeEnBtn').addEventListener('click', () => {
@@ -143,25 +185,17 @@ async function loadState() {
   const res = await fetch('/api/state');
   state = await res.json();
 
-  const badge = document.getElementById('storageBadge');
   const warn = document.getElementById('cloudWarn');
-  if (state.storageMode === 'github') {
-    badge.textContent = 'Synced: GitHub Repo';
-    badge.className = 'badge ok';
-    warn.classList.add('hidden');
-  } else if (state.storageMode === 'local') {
-    badge.textContent = 'Local Repo Mode';
-    badge.className = 'badge ok';
-    warn.classList.add('hidden');
-  } else {
-    badge.textContent = 'Cloud Read-Only';
-    badge.className = 'badge warn';
+  if (state.storageMode === 'readonly-cloud') {
     warn.classList.remove('hidden');
     warn.className = 'alert';
     warn.innerHTML =
-      '<b>Vercel storage notice:</b> Set <code>GITHUB_TOKEN</code> in Vercel Environment Variables to commit approvals &amp; humor updates to your repo.';
+      '<b>Vercel storage notice:</b> Set <code>GITHUB_TOKEN</code> in Vercel Environment Variables to commit approvals &amp; pasted links.';
+  } else {
+    warn.classList.add('hidden');
   }
 
+  updateSyncBadge();
   applyModeChrome();
   render();
 }
@@ -186,7 +220,7 @@ function renderMediaPreview(item, isApproved) {
           ${item.thumbUrl ? `<img src="${esc(item.thumbUrl)}" alt="${esc(item.title)}" />` : ''}
           <div class="ext-thumb-overlay">
             <span class="pill p-${esc(item.platform)}">${esc(item.subsource || item.platform)}</span>
-            <a class="btn btn-primary btn-sm" href="${esc(item.sourceUrl || item.mediaUrl)}" target="_blank">Watch Clip on ${esc(item.platform)} ↗</a>
+            <a class="btn btn-primary btn-sm" href="${esc(item.sourceUrl || item.mediaUrl)}" target="_blank">Watch / Open Link ↗</a>
           </div>
         </div>`;
     }
@@ -244,6 +278,7 @@ function renderMemeCard(item, isApproved) {
         <div class="meta">
           <span class="pill ${item.mediaType === 'video' ? 'video' : ''}">${esc(item.mediaType.toUpperCase())}</span>
           <span class="pill p-${esc(item.platform)}">${esc(item.platform)} · ${esc(item.subsource || '')}</span>
+          ${item.addedByLink ? '<span class="pill">PASTED LINK</span>' : ''}
           ${item.era === 'classic' ? '<span class="pill">OLD / CLASSIC</span>' : ''}
           ${item.sourceUrl ? `<a href="${esc(item.sourceUrl)}" target="_blank" style="color:var(--muted);font-size:0.75rem;text-decoration:none">Open source ↗</a>` : ''}
         </div>
@@ -282,8 +317,15 @@ function renderMemeCard(item, isApproved) {
               : ''
           }
         </div>
+
+        <div class="comment-box">
+          <label class="field">💬 Your Comment / Edit Instructions for Agent
+            <textarea class="f-user-comment" placeholder="Tell me what you want on this specific clip/img (e.g. 'zoom in on his face at 0:05', 'use screaming chipmunk voice', 'add Bisaya subtitle')...">${esc(item.userComment || '')}</textarea>
+          </label>
+        </div>
+
         <div style="font-size:0.75rem;color:var(--muted);margin-bottom:5px">${
-          isPh ? 'Clip Notes / Tagalog Caption Hook:' : 'TTS Script & Voice Presets:'
+          isPh ? 'Clip Notes / Spoken Hook:' : 'TTS Script & Voice Presets:'
         }</div>
         <div class="lines">${linesHtml}</div>
         <div class="actions">
@@ -292,7 +334,8 @@ function renderMemeCard(item, isApproved) {
               ? `<button type="button" class="btn btn-sm add-line">+ Add ${isPh ? 'Note/Line' : 'Voice Line'}</button>
                  <button type="button" class="btn btn-decline do-decline">Decline ✕</button>
                  <button type="button" class="btn btn-approve do-approve">Approve ${isPh ? 'Pinoy Clip' : 'for Edit'} ✓</button>`
-              : `<button type="button" class="btn btn-decline do-remove">Remove from Pack</button>`
+              : `<button type="button" class="btn btn-sm do-save-note">Save Comment ✓</button>
+                 <button type="button" class="btn btn-decline do-remove">Remove from Pack</button>`
           }
         </div>
       </div>
@@ -343,15 +386,15 @@ function renderHumorsTab() {
 
   return `
     <div class="panel">
-      <h2>Add ${isPh ? 'Pinoy Video Humor' : 'EN Humor'} / Update Searcher (Connects to Antigravity)</h2>
+      <h2>Add ${isPh ? 'Tagalog / Bisaya Vid Humor' : 'EN Humor'} / Update Searcher (Connects to Antigravity)</h2>
       <p>${
         isPh
-          ? 'Type any Filipino humor vibe (e.g. "2015 jeepney viral fails, Visayan comedy skits, Pinoy office dogshow"). It immediately builds a live video-only search rule and logs an update request for your Antigravity agent.'
-          : 'Describe any new humor style, era, platform, or inside joke. It immediately creates a live draft search rule AND queues an update request in GitHub for Antigravity.'
+          ? 'Describe any raw Filipino/Bisaya street humor vibe (podcasts are already blocked). Creates a live video-only rule and queues an agent update.'
+          : 'Describe any non-political English humor style, era, or platform. Creates a live draft rule and queues an agent update.'
       }</p>
       <textarea id="humorPromptInput" rows="3" style="margin-bottom:10px" placeholder="${
         isPh
-          ? 'Example: Search funny Pinoy teacher/student TikTok clips and classic Filipino viral dubs'
+          ? 'Example: Search Bisaya street pranks, funny karenderya moments, and raw Tagalog jeepney encounters'
           : 'Example: Search 2012-2017 Facebook comment wars where someone misses sarcasm completely'
       }"></textarea>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
@@ -368,7 +411,7 @@ function renderHumorsTab() {
     </div>
 
     <div class="panel">
-      <h2>Active ${isPh ? 'Pinoy Video' : 'EN'} Humor Profiles (${humors.length})</h2>
+      <h2>Active ${isPh ? 'Tagalog / Bisaya Video' : 'EN'} Humor Profiles (${humors.length})</h2>
       <div class="humor-grid">${humorCards}</div>
     </div>`;
 }
@@ -388,7 +431,7 @@ function render() {
     const filename = isPh ? 'approved-pinoy.json' : 'approved-memes.json';
     topBar = `
       <div class="alert ${isPh ? 'ph-note' : 'hidden'}" style="${isPh ? '' : 'display:none'}">
-        <b>Separate Pinoy Video Workflow:</b> Approved clips here are saved to <code>data/approved-pinoy.json</code> so your second Antigravity conversation can edit them separately with zero English meme overlap.
+        <b>Separate Pinoy Video Workflow:</b> Approved &amp; pasted Pinoy clips save directly to <code>data/approved-pinoy.json</code> for your second Antigravity conversation to download and edit separately.
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:12px">
         <button id="downloadApprovedBtn" class="btn btn-primary btn-sm">Download ${filename}</button>
@@ -405,8 +448,8 @@ function render() {
       topBar +
       `<div class="empty">${
         activeTab === 'queue'
-          ? `<b>${isPh ? 'Pinoy Vid' : 'EN Meme'} queue is empty.</b><br/>Pick your platforms above and click <b>${isPh ? 'Hunt Pinoy Vids' : 'Hunt Memes'}</b>.`
-          : `No approved ${isPh ? 'Pinoy videos' : 'EN memes'} yet. Review items in the Queue and click <b>Approve</b>.`
+          ? `<b>${isPh ? 'Pinoy Vid' : 'EN Meme'} queue is empty.</b><br/>Click <b>${isPh ? 'Hunt Pinoy Vids' : 'Hunt Memes'}</b> or paste any funny link above.`
+          : `No approved ${isPh ? 'Pinoy videos' : 'EN memes'} yet. Review items in the Queue or paste a link above.`
       }</div>`;
     return;
   }
@@ -423,11 +466,70 @@ document.querySelectorAll('.tab').forEach((btn) => {
   });
 });
 
+async function handlePasteLink(destination) {
+  const urlEl = document.getElementById('pasteUrlInput');
+  const url = urlEl.value.trim();
+  if (!url) return showToast('Paste a URL first!');
+
+  const start = Number(document.getElementById('pasteStartInput').value || 0);
+  const endRaw = document.getElementById('pasteEndInput').value;
+  const end = endRaw ? Number(endRaw) : Math.max(15, start + 15);
+  const commentEl = document.getElementById('pasteCommentInput');
+  const userComment = commentEl.value.trim();
+
+  const btn = document.getElementById(destination === 'approved' ? 'pasteApproveBtn' : 'pasteQueueBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/add-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url,
+        langMode,
+        destination,
+        clipStart: start,
+        clipEnd: end,
+        userComment,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to add link');
+
+    urlEl.value = '';
+    commentEl.value = '';
+    document.getElementById('pasteStartInput').value = '';
+    document.getElementById('pasteEndInput').value = '';
+
+    if (destination === 'approved') {
+      if (langMode === 'ph') state.approvedPinoy = [data.item, ...(state.approvedPinoy || [])];
+      else state.approved = [data.item, ...(state.approved || [])];
+      showToast(`Saved link to ${langMode === 'ph' ? 'Approved Pinoy Vids' : 'Approved Pack'} ✓`);
+    } else {
+      state.queue = [data.item, ...(state.queue || [])];
+      showToast('Added link to Review Queue ✓');
+    }
+    updateTabCounts();
+    render();
+  } catch (err) {
+    showToast(`Link error: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.getElementById('pasteApproveBtn').addEventListener('click', () => handlePasteLink('approved'));
+document.getElementById('pasteQueueBtn').addEventListener('click', () => handlePasteLink('queue'));
+
 document.getElementById('huntBtn').addEventListener('click', async () => {
   const btn = document.getElementById('huntBtn');
   btn.disabled = true;
   document.getElementById('huntBtnLabel').textContent = 'Hunting...';
-  setStatus(`Searching ${langMode === 'ph' ? 'Pinoy funny videos' : 'selected platforms'}...`);
+  const phLang = document.getElementById('phLangSelect').value;
+  setStatus(
+    langMode === 'ph'
+      ? `Searching raw ${phLang === 'mix' ? 'Tagalog & Bisaya' : phLang} videos (podcasts blocked)...`
+      : 'Searching non-political EN memes...'
+  );
   try {
     const res = await fetch('/api/hunt', {
       method: 'POST',
@@ -435,6 +537,7 @@ document.getElementById('huntBtn').addEventListener('click', async () => {
       body: JSON.stringify({
         query: document.getElementById('queryInput').value.trim(),
         langMode,
+        phLang,
         humorId: document.getElementById('humorSelect').value || null,
         era: document.getElementById('eraSelect').value,
         mediaMode: langMode === 'ph' ? 'videos_only' : document.getElementById('mediaModeSelect').value,
@@ -445,12 +548,12 @@ document.getElementById('huntBtn').addEventListener('click', async () => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Hunt failed');
 
-    if (!data.persisted && Array.isArray(data.addedItems)) {
-      state.queue = [...data.addedItems, ...state.queue];
-      applyModeChrome();
+    if (Array.isArray(data.addedItems)) {
+      const existingIds = new Set(state.queue.map((x) => x.id));
+      const fresh = data.addedItems.filter((x) => !existingIds.has(x.id));
+      state.queue = [...fresh, ...state.queue];
+      updateTabCounts();
       render();
-    } else {
-      await loadState();
     }
     const summary = `Found ${data.addedCount} items (${data.imageCount} images, ${data.videoCount} videos${
       data.videoFallbackTriggered ? ' — video fallback active' : ''
@@ -468,13 +571,22 @@ document.getElementById('huntBtn').addEventListener('click', async () => {
 
 document.getElementById('content').addEventListener('click', async (e) => {
   if (e.target.id === 'clearQueueBtn') {
-    await fetch('/api/decide', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: 'all', action: 'clear_queue', langMode }),
-    });
+    state.queue = state.queue.filter((x) => (x.langMode || 'en') !== langMode);
+    updateTabCounts();
+    render();
     showToast('Cleared queue.');
-    return loadState();
+    enqueueSync(
+      () =>
+        fetch('/api/decide', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: 'all', action: 'clear_queue', langMode }),
+        }).then(async (r) => {
+          if (!r.ok) throw new Error((await r.json()).error || r.status);
+        }),
+      'Clear queue failed'
+    );
+    return;
   }
 
   if (e.target.id === 'downloadApprovedBtn') {
@@ -523,13 +635,16 @@ document.getElementById('content').addEventListener('click', async (e) => {
       document.getElementById('tabQueue').click();
       document.getElementById('huntBtn').click();
     } else if (e.target.classList.contains('delete-this-humor')) {
-      await fetch('/api/humors', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'delete_humor', id: hId }),
-      });
-      showToast('Removed humor profile.');
-      await loadState();
+      state.humors = state.humors.filter((h) => h.id !== hId);
+      applyModeChrome();
+      render();
+      enqueueSync(() =>
+        fetch('/api/humors', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_humor', id: hId }),
+        })
+      );
     }
     return;
   }
@@ -575,6 +690,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
 
   const itemSnapshot = state.queue.find((x) => x.id === id);
 
+  // INSTANT optimistic Approve (0ms UI response, serial GitHub sync in background)
   if (e.target.classList.contains('do-approve')) {
     const lines = [...card.querySelectorAll('.line-row')]
       .map((row, idx) => ({
@@ -589,6 +705,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       revealMode: card.querySelector('.f-reveal').value,
       formatTarget: card.querySelector('.f-format').value,
       reactionCutaway: card.querySelector('.f-cutaway')?.value || 'none',
+      userComment: card.querySelector('.f-user-comment')?.value.trim() || '',
       lines,
     };
     const cs = card.querySelector('.f-clip-start');
@@ -598,34 +715,87 @@ document.getElementById('content').addEventListener('click', async (e) => {
       updates.clipEnd = Number(ce.value || 12);
     }
 
-    const res = await fetch('/api/decide', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, action: 'approve', langMode, updates, itemSnapshot }),
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      showToast(`Error: ${err.error}`);
-      return;
-    }
-    showToast(langMode === 'ph' ? 'Approved Pinoy clip!' : 'Approved meme for edit!');
-    await loadState();
+    const approvedItem = {
+      ...itemSnapshot,
+      ...updates,
+      langMode,
+      approvedAt: new Date().toISOString(),
+      status: 'approved_for_edit',
+    };
+    state.queue = state.queue.filter((x) => x.id !== id);
+    if (langMode === 'ph') state.approvedPinoy = [approvedItem, ...(state.approvedPinoy || [])];
+    else state.approved = [approvedItem, ...(state.approved || [])];
+
+    updateTabCounts();
+    card.classList.add('removing');
+    setTimeout(() => {
+      card.remove();
+      if (!modeQueue().length) render();
+    }, 140);
+    showToast(langMode === 'ph' ? 'Approved Pinoy clip ✓' : 'Approved meme ✓');
+
+    const currentMode = langMode;
+    enqueueSync(async () => {
+      const res = await fetch('/api/decide', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'approve', langMode: currentMode, updates, itemSnapshot }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || res.status);
+    }, 'Approve sync failed');
   } else if (e.target.classList.contains('do-decline')) {
-    await fetch('/api/decide', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, action: 'decline', langMode, itemSnapshot }),
-    });
-    showToast('Declined item.');
-    await loadState();
+    state.queue = state.queue.filter((x) => x.id !== id);
+    updateTabCounts();
+    card.classList.add('removing');
+    setTimeout(() => {
+      card.remove();
+      if (!modeQueue().length) render();
+    }, 140);
+
+    const currentMode = langMode;
+    enqueueSync(async () => {
+      const res = await fetch('/api/decide', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'decline', langMode: currentMode, itemSnapshot }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || res.status);
+    }, 'Decline sync failed');
+  } else if (e.target.classList.contains('do-save-note')) {
+    const userComment = card.querySelector('.f-user-comment')?.value.trim() || '';
+    const list = modeApproved();
+    const target = list.find((x) => x.id === id);
+    if (target) target.userComment = userComment;
+    showToast('Saved edit note ✓');
+    const currentMode = langMode;
+    enqueueSync(async () => {
+      const res = await fetch('/api/decide', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'update_approved', langMode: currentMode, updates: { userComment } }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || res.status);
+    }, 'Save note failed');
   } else if (e.target.classList.contains('do-remove')) {
-    await fetch('/api/decide', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, action: 'remove_approved', langMode }),
-    });
+    if (langMode === 'ph') state.approvedPinoy = state.approvedPinoy.filter((x) => x.id !== id);
+    else state.approved = state.approved.filter((x) => x.id !== id);
+    updateTabCounts();
+    card.classList.add('removing');
+    setTimeout(() => {
+      card.remove();
+      if (!modeApproved().length) render();
+    }, 140);
     showToast('Removed from pack.');
-    await loadState();
+
+    const currentMode = langMode;
+    enqueueSync(async () => {
+      const res = await fetch('/api/decide', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'remove_approved', langMode: currentMode }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || res.status);
+    }, 'Remove failed');
   }
 });
 

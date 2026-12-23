@@ -8,6 +8,7 @@ export default async function handler(req, res) {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
     const langMode = body.langMode === 'ph' ? 'ph' : 'en';
+    const phLang = ['mix', 'tagalog', 'bisaya'].includes(body.phLang) ? body.phLang : 'mix';
 
     const [humors, queue, decisions] = await Promise.all([
       readData('humors', []),
@@ -34,6 +35,7 @@ export default async function handler(req, res) {
     const result = await huntMemes({
       query: body.query || '',
       langMode,
+      phLang,
       platforms,
       era: body.era || humor?.era || 'any',
       mediaMode: langMode === 'ph' ? 'videos_only' : body.mediaMode || 'images_then_video',
@@ -58,6 +60,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       langMode,
+      phLang,
       addedCount: result.items.length,
       imageCount: result.imageCount,
       videoCount: result.videoCount,
