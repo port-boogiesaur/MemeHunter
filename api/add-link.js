@@ -148,6 +148,24 @@ export default async function handler(req, res) {
     const rawSplices = Array.isArray(body.splices) && body.splices.length ? body.splices : null;
     const clipStart = Math.max(0, Number(rawSplices ? rawSplices[0].start : body.clipStart || 0));
     const clipEnd = Math.max(clipStart + 1, Number(rawSplices ? rawSplices[0].end : body.clipEnd || 15));
+function normWatermarkList(arr) {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter((w) => w && w.box && Number(w.box.w) > 0 && Number(w.box.h) > 0)
+    .map((w, idx) => ({
+      id: w.id || `wm_${idx + 1}`,
+      scope: w.scope === 'splice' ? 'splice' : 'whole',
+      blendMode: w.blendMode || 'delogo_inpaint',
+      box: {
+        x: Math.max(0, Math.min(99, Number(w.box.x || 0))),
+        y: Math.max(0, Math.min(99, Number(w.box.y || 0))),
+        w: Math.max(1, Math.min(100, Number(w.box.w || 5))),
+        h: Math.max(1, Math.min(100, Number(w.box.h || 5))),
+      },
+      points: Array.isArray(w.points) ? w.points.slice(0, 120) : [],
+    }));
+}
+
     const splices = rawSplices
       ? rawSplices.map((s, idx) => ({
           id: s.id || `sp_${idx + 1}`,
@@ -161,10 +179,11 @@ export default async function handler(req, res) {
             bottom: Math.max(0, Math.min(45, Number(s.crop?.bottom || 0))),
             left: Math.max(0, Math.min(45, Number(s.crop?.left || 0))),
           },
+          watermarks: normWatermarkList(s.watermarks),
           note: String(s.note || '').trim(),
         }))
       : meta.mediaType === 'video'
-      ? [{ id: 'sp_1', start: clipStart, end: clipEnd, role: 'main', muteAudio: false, crop: { top: 0, right: 0, bottom: 0, left: 0 }, note: '' }]
+      ? [{ id: 'sp_1', start: clipStart, end: clipEnd, role: 'main', muteAudio: false, crop: { top: 0, right: 0, bottom: 0, left: 0 }, watermarks: [], note: '' }]
       : [];
 
     const userComment = String(body.userComment || '').trim();
@@ -190,6 +209,7 @@ export default async function handler(req, res) {
       transitionStyle: body.transitionStyle || (langMode === 'ph' ? 'hard_cut' : 'smpte_static'),
       captionStyle: body.captionStyle || (langMode === 'ph' ? 'pinoy_bold_stroke' : 'caldruki_clean'),
       cropMode: body.cropMode || 'full',
+      watermarks: normWatermarkList(body.watermarks),
       fxTags: Array.isArray(body.fxTags) ? body.fxTags : [],
       sfxTags: Array.isArray(body.sfxTags) ? body.sfxTags : [],
       playbackRate: Number(body.playbackRate || 1),

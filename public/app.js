@@ -723,6 +723,7 @@ function readSplicesFrom(container) {
       role: row.querySelector('.sp-role')?.value || 'main',
       muteAudio: muteBtn ? muteBtn.dataset.muted === 'true' : false,
       crop: isStudio ? normalizeCropObj(existing[idx]?.crop) : normalizeCropObj(null),
+      watermarks: isStudio && Array.isArray(existing[idx]?.watermarks) ? existing[idx].watermarks : [],
       note: row.querySelector('.sp-note')?.value.trim() || '',
     };
   });
@@ -754,6 +755,7 @@ function normalizeItemForStudio(item) {
   clone.cropMode = clone.cropMode || 'full';
   clone.fxTags = Array.isArray(clone.fxTags) ? clone.fxTags : [];
   clone.sfxTags = Array.isArray(clone.sfxTags) ? clone.sfxTags : [];
+  clone.watermarks = Array.isArray(clone.watermarks) ? clone.watermarks : [];
   clone.playbackRate = Number(clone.playbackRate || 1);
   clone.userComment = clone.userComment || '';
 
@@ -767,9 +769,10 @@ function normalizeItemForStudio(item) {
             role: s.role || 'main',
             muteAudio: Boolean(s.muteAudio),
             crop: normalizeCropObj(s.crop),
+            watermarks: Array.isArray(s.watermarks) ? s.watermarks : [],
             note: s.note || '',
           }))
-        : [{ id: 'sp_1', start: Number(clone.clipStart || 0), end: Number(clone.clipEnd || 15), role: 'main', muteAudio: false, crop: normalizeCropObj(null), note: '' }];
+        : [{ id: 'sp_1', start: Number(clone.clipStart || 0), end: Number(clone.clipEnd || 15), role: 'main', muteAudio: false, crop: normalizeCropObj(null), watermarks: [], note: '' }];
   } else {
     clone.splices = Array.isArray(clone.splices) ? clone.splices : [];
   }
@@ -989,6 +992,97 @@ function updateStudioCropUi() {
   }
 }
 
+function getActiveStudioWatermarks() {
+  if (!studioDraft) return [];
+  const it = studioDraft.item;
+  const whole = (it.watermarks || []).map((w) => ({ ...w, scope: 'whole', _ownerLabel: 'Whole Clip' }));
+  const sp = it.splices?.[studioDraft.activeSpliceIdx];
+  const spList = sp ? (sp.watermarks || []).map((w) => ({ ...w, scope: 'splice', _ownerLabel: `Splice #${studioDraft.activeSpliceIdx + 1}` })) : [];
+  return [...whole, ...spList];
+}
+
+function buildWatermarksStageHtml() {
+  const all = getActiveStudioWatermarks();
+  if (!all.length) return '';
+  const showBlend = studioDraft?.wmBlendPreview !== false;
+  const showOutline = Boolean(studioDraft?.lassoActive);
+
+  const patches = showBlend
+    ? all
+        .map((w) => {
+          const polyPts =
+            Array.isArray(w.points) && w.points.length >= 3
+              ? w.points.map((p) => `${p.x}% ${p.y}%`).join(', ')
+              : `${w.box.x}% ${w.box.y}%, ${w.box.x + w.box.w}% ${w.box.y}%, ${w.box.x + w.box.w}% ${w.box.y + w.box.h}%, ${w.box.x}% ${w.box.y + w.box.h}%`;
+          const blurPx = w.blendMode === 'soft_blur_blend' ? 18 : 13;
+          return `<div class="wm-blend-patch" style="clip-path:polygon(${polyPts});-webkit-clip-path:polygon(${polyPts});backdrop-filter:blur(${blurPx}px) contrast(0.95) saturate(1.06);-webkit-backdrop-filter:blur(${blurPx}px) contrast(0.95) saturate(1.06);"></div>`;
+        })
+        .join('')
+    : '';
+
+  const svgShapes = all
+    .map((w) => {
+      const pts =
+        Array.isArray(w.points) && w.points.length >= 3
+          ? w.points.map((p) => `${p.x},${p.y}`).join(' ')
+          : `${w.box.x},${w.box.y} ${w.box.x + w.box.w},${w.box.y} ${w.box.x + w.box.w},${w.box.y + w.box.h} ${w.box.x},${w.box.y + w.box.h}`;
+      const stroke = w.scope === 'splice' ? '#fbbf24' : '#c084fc';
+      return `<polygon points="${pts}" fill="${showOutline ? 'rgba(192,132,252,0.14)' : 'none'}" stroke="${stroke}" stroke-width="${showOutline ? '0.8' : '0.45'}" stroke-dasharray="1.4,1" />`;
+    })
+    .join('');
+
+  return `${patches}<svg class="wm-svg-overlay" id="stWatermarkSvg" viewBox="0 0 100 100" preserveAspectRatio="none">${svgShapes}</svg>`;
+}
+
+function buildWatermarksListHtml() {
+  const all = getActiveStudioWatermarks();
+  if (!all.length) {
+    return `<div style="font-size:0.75rem;color:var(--muted)">No watermarks lassoed yet. Click <b>🪄 Lasso Watermark</b> on the stage toolbar and draw around any logo/text to blend it out cleanly.</div>`;
+  }
+  return all
+    .map(
+      (w) => `
+      <div class="wm-item-row" data-wm-id="${esc(w.id)}" data-wm-scope="${esc(w.scope)}">
+        <span class="pill" style="${w.scope === 'splice' ? 'color:#fcd34d;background:rgba(245,158,11,0.18)' : ''}">${esc(w._ownerLabel)}</span>
+        <span style="color:var(--muted)">x:${Math.round(w.box.x)}% y:${Math.round(w.box.y)}% (${Math.round(w.box.w)}×${Math.round(w.box.h)}%)</span>
+        <select class="st-wm-blend" style="width:auto;padding:4px 6px;font-size:0.72rem">
+          <option value="delogo_inpaint" ${w.blendMode === 'delogo_inpaint' ? 'selected' : ''}>Seamless Delogo Blend</option>
+          <option value="soft_blur_blend" ${w.blendMode === 'soft_blur_blend' ? 'selected' : ''}>Soft Inpaint Blur</option>
+        </select>
+        <button type="button" class="btn btn-sm btn-decline st-wm-del" title="Remove watermark mask">×</button>
+      </div>`
+    )
+    .join('');
+}
+
+function updateStudioWatermarkUi() {
+  if (!studioDraft) return;
+  const wrap = document.getElementById('stWmOverlayWrap');
+  if (wrap) wrap.innerHTML = buildWatermarksStageHtml();
+  const list = document.getElementById('stWmList');
+  if (list) list.innerHTML = buildWatermarksListHtml();
+  const scope = studioDraft.wmScope === 'splice' && studioDraft.item.mediaType === 'video' ? 'splice' : 'whole';
+  document.querySelectorAll('.st-wm-scope').forEach((b) => b.classList.toggle('active', b.dataset.scope === scope));
+  const lassoCanvas = document.getElementById('stLassoCanvas');
+  if (lassoCanvas) lassoCanvas.classList.toggle('hidden', !studioDraft.lassoActive);
+  const lassoBtn = document.getElementById('stLassoModeBtn');
+  if (lassoBtn) {
+    lassoBtn.classList.toggle('active', Boolean(studioDraft.lassoActive));
+    lassoBtn.textContent = studioDraft.lassoActive ? '🪄 Drawing Lasso (Release to Blend)' : '🪄 Lasso Watermark';
+  }
+  const panelBtn = document.getElementById('stWmDrawBtn');
+  if (panelBtn) {
+    panelBtn.classList.toggle('active', Boolean(studioDraft.lassoActive));
+    panelBtn.textContent = studioDraft.lassoActive ? 'Cancel Lasso' : '🪄 Draw Watermark Lasso';
+  }
+  const prevBtn = document.getElementById('stWmPreviewBtn');
+  if (prevBtn) {
+    const on = studioDraft.wmBlendPreview !== false;
+    prevBtn.classList.toggle('btn-primary', on);
+    prevBtn.textContent = on ? '✨ Blend Preview On' : '✨ Blend Preview Off';
+  }
+}
+
 function buildStudioSpliceRowsHtml(it) {
   return (it.splices || [])
     .map((sp, idx) => {
@@ -1061,6 +1155,7 @@ function updateStudioSplicerUi({ rebuildRows = true } = {}) {
   const dirtyPill = document.getElementById('stUnsavedPill');
   if (dirtyPill) dirtyPill.classList.toggle('hidden', !studioDraft.dirty);
   updateStudioCropUi();
+  updateStudioWatermarkUi();
 }
 
 function updateStudioLinesUi() {
@@ -1163,16 +1258,22 @@ function renderStudioTab() {
             </div>
             ${
               it.mediaType === 'image'
-                ? `<div class="seg-group" title="Simulate Crop-Reveal">
-                    <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'full' ? 'active' : ''}" data-crop="full">Full Card</button>
-                    <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'top' ? 'active' : ''}" data-crop="top">Top Setup</button>
-                    <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'bottom' ? 'active' : ''}" data-crop="bottom">Bottom Punch</button>
+                ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                    <div class="seg-group" title="Simulate Crop-Reveal">
+                      <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'full' ? 'active' : ''}" data-crop="full">Full Card</button>
+                      <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'top' ? 'active' : ''}" data-crop="top">Top Setup</button>
+                      <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'bottom' ? 'active' : ''}" data-crop="bottom">Bottom Punch</button>
+                    </div>
+                    <button type="button" id="stLassoModeBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">🪄 Lasso Watermark</button>
+                    <button type="button" id="stWmPreviewBtn" class="btn btn-sm ${studioDraft.wmBlendPreview !== false ? 'btn-primary' : ''}">✨ ${studioDraft.wmBlendPreview !== false ? 'Blend Preview On' : 'Blend Preview Off'}</button>
                   </div>`
                 : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                     <div class="seg-group" title="Preview Speed">
                       ${[0.75, 1, 1.25, 1.5, 2].map((r) => `<button type="button" class="seg-btn st-rate ${studioDraft.playbackRate === r ? 'active' : ''}" data-rate="${r}">${r}x</button>`).join('')}
                     </div>
                     <button type="button" id="stCropPreviewTrimBtn" class="btn btn-sm ${studioDraft.cropPreviewTrim ? 'btn-primary' : ''}" title="Toggle live cropped watermark removal preview">✂️ ${studioDraft.cropPreviewTrim ? 'Cropped View On' : 'Preview Crop'}</button>
+                    <button type="button" id="stLassoModeBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">🪄 Lasso Watermark</button>
+                    <button type="button" id="stWmPreviewBtn" class="btn btn-sm ${studioDraft.wmBlendPreview !== false ? 'btn-primary' : ''}">✨ ${studioDraft.wmBlendPreview !== false ? 'Blend Preview On' : 'Blend Preview Off'}</button>
                   </div>`
             }
           </div>
@@ -1189,6 +1290,8 @@ function renderStudioTab() {
                 <div class="safe-zone-bottom"></div>
               </div>
               ${buildCropOverlayHtml(it.splices?.[studioDraft.activeSpliceIdx], studioDraft.cropPreviewTrim)}
+              <div id="stWmOverlayWrap">${buildWatermarksStageHtml()}</div>
+              <canvas id="stLassoCanvas" class="lasso-canvas ${studioDraft.lassoActive ? '' : 'hidden'}"></canvas>
               <div id="stCutawayBadge" class="cutaway-pip-badge ${!it.reactionCutaway || it.reactionCutaway === 'none' ? 'hidden' : ''}">Cutaway: ${esc(it.reactionCutaway)} (${esc(it.cutawayPlacement)})</div>
             </div>
           </div>
@@ -1292,6 +1395,27 @@ function renderStudioTab() {
                     </div>
                   </div>`
             }
+            <div class="wm-panel" id="stWatermarkPanel">
+              <div class="section-head" style="margin-bottom:2px">
+                <span>🪄 Remove Watermark (Lasso &amp; Blend Away)</span>
+                <div style="display:flex;gap:5px;flex-wrap:wrap">
+                  <button type="button" id="stWmDrawBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">🪄 Draw Watermark Lasso</button>
+                  <button type="button" id="stWmClearBtn" class="btn btn-sm">Clear</button>
+                </div>
+              </div>
+              ${
+                it.mediaType === 'video'
+                  ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:0.74rem;color:var(--muted)">
+                      <span>Apply lasso to:</span>
+                      <div class="seg-group">
+                        <button type="button" class="seg-btn st-wm-scope ${studioDraft.wmScope !== 'splice' ? 'active' : ''}" data-scope="whole">🎞️ Whole Clip</button>
+                        <button type="button" class="seg-btn st-wm-scope ${studioDraft.wmScope === 'splice' ? 'active' : ''}" data-scope="splice">✂️ Active Splice #${studioDraft.activeSpliceIdx + 1}</button>
+                      </div>
+                    </div>`
+                  : ''
+              }
+              <div id="stWmList" class="wm-list">${buildWatermarksListHtml()}</div>
+            </div>
           </div>
 
           <!-- SUBTAB 2: EDIT, FX & DIRECTION -->
@@ -1617,6 +1741,7 @@ function renderMemeCard(item, tabKind) {
           ${item.addedByLink ? '<span class="pill">PASTED LINK</span>' : ''}
           ${(item.fxTags || []).length ? `<span class="pill">FX: ${item.fxTags.length}</span>` : ''}
           ${(item.sfxTags || []).length ? `<span class="pill">SFX: ${item.sfxTags.length}</span>` : ''}
+          ${((item.watermarks || []).length || (item.splices || []).some((s) => (s.watermarks || []).length)) ? `<span class="pill">🪄 Watermarks: ${(item.watermarks || []).length + (item.splices || []).reduce((a, s) => a + (s.watermarks?.length || 0), 0)}</span>` : ''}
           ${item.sourceUrl ? `<a href="${esc(item.sourceUrl)}" target="_blank" style="color:var(--muted);font-size:0.75rem;text-decoration:none">Open source ↗</a>` : ''}
         </div>
         <input type="text" class="title-edit f-title" value="${esc(item.title)}" />
@@ -3089,6 +3214,202 @@ document.getElementById('content').addEventListener('change', (e) => {
 
   document.addEventListener('pointerup', finishScrub);
   document.addEventListener('pointercancel', finishScrub);
+})();
+
+// ---------------- INTERACTIVE LASSO WATERMARK REMOVAL ----------------
+(function setupWatermarkLassoTool() {
+  let drawing = false;
+  let pts = [];
+
+  function drawStroke(canvas) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (pts.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 4]);
+    ctx.fillStyle = 'rgba(192, 132, 252, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo((pts[0].x / 100) * canvas.width, (pts[0].y / 100) * canvas.height);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo((pts[i].x / 100) * canvas.width, (pts[i].y / 100) * canvas.height);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function toPctPoint(canvas, clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.max(0.5, Math.min(99.5, ((clientX - rect.left) / Math.max(1, rect.width)) * 100));
+    const y = Math.max(0.5, Math.min(99.5, ((clientY - rect.top) / Math.max(1, rect.height)) * 100));
+    return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+  }
+
+  document.getElementById('content').addEventListener('pointerdown', (e) => {
+    const canvas = e.target.closest('#stLassoCanvas');
+    if (!canvas || !studioDraft?.lassoActive) return;
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(100, Math.round(rect.width));
+    canvas.height = Math.max(100, Math.round(rect.height));
+    drawing = true;
+    pts = [toPctPoint(canvas, e.clientX, e.clientY)];
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    drawStroke(canvas);
+  });
+
+  document.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    const canvas = document.getElementById('stLassoCanvas');
+    if (!canvas) return;
+    const pt = toPctPoint(canvas, e.clientX, e.clientY);
+    const prev = pts[pts.length - 1];
+    if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 0.8) {
+      pts.push(pt);
+      drawStroke(canvas);
+    }
+  });
+
+  function finishLasso() {
+    if (!drawing) return;
+    drawing = false;
+    const canvas = document.getElementById('stLassoCanvas');
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    if (!studioDraft || pts.length < 2) {
+      pts = [];
+      return;
+    }
+
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    let minX = Math.min(...xs);
+    let maxX = Math.max(...xs);
+    let minY = Math.min(...ys);
+    let maxY = Math.max(...ys);
+
+    // Ensure tiny quick drags still create a clean box polygon
+    if (maxX - minX < 2.5 || maxY - minY < 2.5) {
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      minX = Math.max(0.5, cx - 5);
+      maxX = Math.min(99.5, cx + 5);
+      minY = Math.max(0.5, cy - 4);
+      maxY = Math.min(99.5, cy + 4);
+      pts = [
+        { x: minX, y: minY },
+        { x: maxX, y: minY },
+        { x: maxX, y: maxY },
+        { x: minX, y: maxY },
+      ];
+    }
+
+    // Simplify polygon to <= 48 vertices cleanly
+    const step = Math.max(1, Math.floor(pts.length / 48));
+    const sampled = pts.filter((_, idx) => idx % step === 0);
+
+    const scope = studioDraft.wmScope === 'splice' && studioDraft.item.mediaType === 'video' ? 'splice' : 'whole';
+    const wmObj = {
+      id: `wm_${Date.now().toString(36)}`,
+      scope,
+      blendMode: 'delogo_inpaint',
+      box: {
+        x: Number(minX.toFixed(1)),
+        y: Number(minY.toFixed(1)),
+        w: Number(Math.max(2, maxX - minX).toFixed(1)),
+        h: Number(Math.max(2, maxY - minY).toFixed(1)),
+      },
+      points: sampled,
+    };
+
+    if (scope === 'splice') {
+      const sp = studioDraft.item.splices?.[studioDraft.activeSpliceIdx];
+      if (sp) {
+        sp.watermarks = [...(sp.watermarks || []), wmObj];
+        showToast(`🪄 Watermark lassoed & blended on Splice #${studioDraft.activeSpliceIdx + 1} ✓`);
+      }
+    } else {
+      studioDraft.item.watermarks = [...(studioDraft.item.watermarks || []), wmObj];
+      showToast('🪄 Watermark lassoed & blended on Whole Clip ✓');
+    }
+
+    studioDraft.dirty = true;
+    studioDraft.lassoActive = false;
+    studioDraft.wmBlendPreview = true;
+    pts = [];
+    document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+    updateStudioWatermarkUi();
+  }
+
+  document.addEventListener('pointerup', finishLasso);
+  document.addEventListener('pointercancel', finishLasso);
+
+  document.getElementById('content').addEventListener('click', (e) => {
+    if (!studioDraft || !e.target.closest('#studioShell')) return;
+    if (e.target.id === 'stLassoModeBtn' || e.target.id === 'stWmDrawBtn') {
+      studioDraft.lassoActive = !studioDraft.lassoActive;
+      updateStudioWatermarkUi();
+      if (studioDraft.lassoActive) showToast('Draw a lasso loop around the watermark over the video!');
+      return;
+    }
+    if (e.target.id === 'stWmPreviewBtn') {
+      studioDraft.wmBlendPreview = studioDraft.wmBlendPreview === false;
+      updateStudioWatermarkUi();
+      return;
+    }
+    if (e.target.classList.contains('st-wm-scope')) {
+      studioDraft.wmScope = e.target.dataset.scope === 'splice' ? 'splice' : 'whole';
+      updateStudioWatermarkUi();
+      return;
+    }
+    if (e.target.id === 'stWmClearBtn') {
+      studioDraft.item.watermarks = [];
+      for (const sp of studioDraft.item.splices || []) sp.watermarks = [];
+      studioDraft.dirty = true;
+      updateStudioWatermarkUi();
+      document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+      showToast('Cleared all watermark masks.');
+      return;
+    }
+    if (e.target.classList.contains('st-wm-del')) {
+      const row = e.target.closest('.wm-item-row');
+      if (!row) return;
+      const wmId = row.dataset.wmId;
+      const scope = row.dataset.wmScope;
+      if (scope === 'splice') {
+        const sp = studioDraft.item.splices?.[studioDraft.activeSpliceIdx];
+        if (sp) sp.watermarks = (sp.watermarks || []).filter((w) => w.id !== wmId);
+      } else {
+        studioDraft.item.watermarks = (studioDraft.item.watermarks || []).filter((w) => w.id !== wmId);
+      }
+      studioDraft.dirty = true;
+      updateStudioWatermarkUi();
+      document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('content').addEventListener('change', (e) => {
+    if (!studioDraft || !e.target.classList.contains('st-wm-blend')) return;
+    const row = e.target.closest('.wm-item-row');
+    if (!row) return;
+    const wmId = row.dataset.wmId;
+    const scope = row.dataset.wmScope;
+    const targetList =
+      scope === 'splice' ? studioDraft.item.splices?.[studioDraft.activeSpliceIdx]?.watermarks || [] : studioDraft.item.watermarks || [];
+    const found = targetList.find((w) => w.id === wmId);
+    if (found) {
+      found.blendMode = e.target.value;
+      studioDraft.dirty = true;
+      updateStudioWatermarkUi();
+      document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+    }
+  });
 })();
 
 async function loadState(skipIntroRender = false) {

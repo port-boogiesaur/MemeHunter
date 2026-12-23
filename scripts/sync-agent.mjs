@@ -26,6 +26,21 @@ function hasYtDlp() {
   return res.status === 0;
 }
 
+function buildDelogoFilters(watermarks = []) {
+  const filters = [];
+  for (const wm of watermarks) {
+    if (!wm?.box) continue;
+    const bx = Math.max(0.5, Math.min(96, Number(wm.box.x || 0))) / 100;
+    const by = Math.max(0.5, Math.min(96, Number(wm.box.y || 0))) / 100;
+    const bw = Math.max(1, Math.min(95, Number(wm.box.w || 5))) / 100;
+    const bh = Math.max(1, Math.min(95, Number(wm.box.h || 5))) / 100;
+    filters.push(
+      `delogo=x='max(2,min(iw-10,iw*${bx.toFixed(4)}))':y='max(2,min(ih-10,ih*${by.toFixed(4)}))':w='max(6,min(iw-4-max(2,iw*${bx.toFixed(4)}),iw*${bw.toFixed(4)}))':h='max(6,min(ih-4-max(2,ih*${by.toFixed(4)}),ih*${bh.toFixed(4)}))':show=0`
+    );
+  }
+  return filters;
+}
+
 async function prepareItems(items, outSubdir) {
   const dir = path.join(OUT_MEDIA, outSubdir);
   fs.mkdirSync(dir, { recursive: true });
@@ -44,7 +59,19 @@ async function prepareItems(items, outSubdir) {
           if (r.ok) fs.writeFileSync(localFile, Buffer.from(await r.arrayBuffer()));
         } catch {}
       }
-      prepared.push({ id: item.id, mediaType: 'image', localFile: fs.existsSync(localFile) ? localFile : null });
+      let outImg = fs.existsSync(localFile) ? localFile : null;
+      const wms = Array.isArray(item.watermarks) ? item.watermarks : [];
+      if (outImg && wms.length && hasFfmpeg && ext !== '.gif') {
+        const cleanImg = path.join(dir, `${item.id}_clean${ext}`);
+        try {
+          const filters = buildDelogoFilters(wms);
+          if (filters.length) {
+            execFileSync(FFMPEG, ['-y', '-i', outImg, '-vf', filters.join(','), cleanImg], { stdio: 'pipe' });
+            if (fs.existsSync(cleanImg)) outImg = cleanImg;
+          }
+        } catch {}
+      }
+      prepared.push({ id: item.id, mediaType: 'image', watermarks: wms, localFile: outImg });
     } else if (item.mediaType === 'video') {
       const splices =
         Array.isArray(item.splices) && item.splices.length
@@ -85,15 +112,19 @@ async function prepareItems(items, outSubdir) {
           if (src) {
             try {
               const ffArgs = ['-y', '-ss', String(start), '-t', String(duration), '-i', src];
+              const allWms = [...(Array.isArray(item.watermarks) ? item.watermarks : []), ...(Array.isArray(sp.watermarks) ? sp.watermarks : [])];
+              const vfFilters = buildDelogoFilters(allWms);
               if (hasCrop) {
                 const wFrac = Math.max(0.1, 1 - (crop.left + crop.right) / 100);
                 const hFrac = Math.max(0.1, 1 - (crop.top + crop.bottom) / 100);
                 const xFrac = crop.left / 100;
                 const yFrac = crop.top / 100;
-                ffArgs.push(
-                  '-vf',
+                vfFilters.push(
                   `crop=trunc(iw*${wFrac.toFixed(4)}/2)*2:trunc(ih*${hFrac.toFixed(4)}/2)*2:iw*${xFrac.toFixed(4)}:ih*${yFrac.toFixed(4)}`
                 );
+              }
+              if (vfFilters.length) {
+                ffArgs.push('-vf', vfFilters.join(','));
               }
               ffArgs.push('-c:v', 'libx264');
               if (muteAudio) ffArgs.push('-an');
@@ -109,6 +140,7 @@ async function prepareItems(items, outSubdir) {
           end,
           muteAudio,
           crop,
+          watermarks: [...(Array.isArray(item.watermarks) ? item.watermarks : []), ...(Array.isArray(sp.watermarks) ? sp.watermarks : [])],
           note: sp.note || '',
           localFile: fs.existsSync(clipFile) ? clipFile : null,
         });
