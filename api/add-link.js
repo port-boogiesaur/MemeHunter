@@ -155,18 +155,7 @@ function normWatermarkList(arr) {
     .map((w, idx) => ({
       id: w.id || `wm_${idx + 1}`,
       scope: w.scope === 'splice' ? 'splice' : 'whole',
-      blendMode: ['content_aware_inpaint', 'temporal_pixel_clean', 'clone_patch', 'delogo_inpaint', 'soft_blur_blend'].includes(w.blendMode)
-        ? w.blendMode
-        : 'content_aware_inpaint',
-      feather: Math.max(2, Math.min(24, Number(w.feather || 8))),
-      ...(w.cloneSource && Number.isFinite(Number(w.cloneSource.x))
-        ? {
-            cloneSource: {
-              x: Math.max(0, Math.min(99, Number(w.cloneSource.x))),
-              y: Math.max(0, Math.min(99, Number(w.cloneSource.y))),
-            },
-          }
-        : {}),
+      blendMode: w.blendMode || 'delogo_inpaint',
       box: {
         x: Math.max(0, Math.min(99, Number(w.box.x || 0))),
         y: Math.max(0, Math.min(99, Number(w.box.y || 0))),
