@@ -71,7 +71,28 @@ let pendingSyncCount = 0;
 let studioDraft = null; // { item, sourceKind: 'queue'|'approved'|'declined'|'new_link', originalId, aspectPreview, cropZone, activeSpliceIdx, subtab, playbackRate, dirty }
 let videoClockTimer = null;
 let studioPreviewStopAt = null;
-let ytLiveState = { time: 0, duration: 0, connected: false, lastSrc: '' };
+let ytLiveState = { time: 0, duration: 0, connected: false };
+let ytPlayer = null;
+let ytPlayerReady = false;
+let ytApiPromise = null;
+
+function loadYouTubeApi() {
+  if (window.YT && typeof window.YT.Player === 'function') return Promise.resolve(window.YT);
+  if (ytApiPromise) return ytApiPromise;
+  ytApiPromise = new Promise((resolve) => {
+    const prevReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prevReady === 'function') prevReady();
+      resolve(window.YT);
+    };
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.async = true;
+    tag.onerror = () => resolve(null);
+    document.head.appendChild(tag);
+  });
+  return ytApiPromise;
+}
 
 // ---------------- HELPERS ----------------
 function parseTimeSec(val) {
@@ -585,7 +606,8 @@ function renderPlayerHtml(meta, mediaUrl, title = '', idPrefix = '') {
     return `<img src="${esc(mediaUrl)}" alt="${esc(title)}" />`;
   }
   if (meta.videoProvider === 'youtube' && meta.youtubeId) {
-    return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.youtube.com/embed/${esc(meta.youtubeId)}?start=0&enablejsapi=1&playsinline=1" allowfullscreen allow="autoplay; encrypted-media" loading="lazy"></iframe>`;
+    const originParam = typeof window !== 'undefined' ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
+    return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.youtube.com/embed/${esc(meta.youtubeId)}?start=0&enablejsapi=1&playsinline=1${originParam}" allowfullscreen allow="autoplay; encrypted-media" loading="lazy"></iframe>`;
   }
   if (meta.videoProvider === 'tiktok' && meta.tiktokId) {
     return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.tiktok.com/embed/v2/${esc(meta.tiktokId)}" allowfullscreen loading="lazy"></iframe>`;
@@ -609,33 +631,47 @@ function renderPlayerHtml(meta, mediaUrl, title = '', idPrefix = '') {
 function sendYtCommand(iframe, func, args = []) {
   if (!iframe || !iframe.contentWindow) return;
   try {
-    iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+    iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args, id: 'studioMediaEl', channel: 'widget' }), '*');
   } catch {}
 }
 
 function getCurrentStudioTimeSec() {
   const vid = document.getElementById('studioMediaEl');
   if (vid && vid.tagName === 'VIDEO') return Math.max(0, Math.floor(vid.currentTime || 0));
-  if (vid && vid.tagName === 'IFRAME' && ytLiveState.connected) return Math.max(0, Math.floor(ytLiveState.time || 0));
+  if (vid && vid.tagName === 'IFRAME' && vid.src.includes('youtube.com/embed')) {
+    if (ytPlayer && ytPlayerReady && typeof ytPlayer.getCurrentTime === 'function') {
+      try { return Math.max(0, Math.floor(ytPlayer.getCurrentTime() || 0)); } catch {}
+    }
+    if (ytLiveState.connected) return Math.max(0, Math.floor(ytLiveState.time || 0));
+  }
   return null;
 }
 
 function jumpPlayerTo(container, startSec, endSec = null) {
   if (!container) return;
   const s = Math.max(0, Number(startSec || 0));
+  const hasEnd = endSec !== null && endSec !== undefined && Number(endSec) > s;
   if (container.id === 'studioPlayerFrame') {
-    studioPreviewStopAt = endSec !== null && Number(endSec) > s ? Number(endSec) : null;
+    studioPreviewStopAt = hasEnd ? Number(endSec) : null;
   }
   const iframe = container.querySelector('iframe');
   const video = container.querySelector('video');
   if (iframe) {
     if (iframe.src.includes('youtube.com/embed')) {
-      if (iframe.id === 'studioMediaEl' && ytLiveState.connected) {
-        sendYtCommand(iframe, 'seekTo', [s, true]);
-        sendYtCommand(iframe, 'playVideo', []);
-      } else {
-        const base = iframe.src.split('?')[0];
-        iframe.src = `${base}?start=${Math.floor(s)}&autoplay=1&enablejsapi=1&playsinline=1`;
+      if (iframe.id === 'studioMediaEl' && ytPlayer && ytPlayerReady && typeof ytPlayer.seekTo === 'function') {
+        try {
+          ytPlayer.seekTo(s, true);
+          ytPlayer.playVideo();
+          return;
+        } catch {}
+      }
+      const base = iframe.src.split('?')[0];
+      const originParam = `&origin=${encodeURIComponent(window.location.origin)}`;
+      const endParam = hasEnd && container.id !== 'studioPlayerFrame' ? `&end=${Math.floor(Number(endSec))}` : '';
+      iframe.src = `${base}?start=${Math.floor(s)}${endParam}&autoplay=1&enablejsapi=1&playsinline=1${originParam}`;
+      if (iframe.id === 'studioMediaEl') {
+        ytLiveState.connected = false;
+        ytPlayerReady = false;
       }
     } else if (iframe.src.includes('dailymotion.com')) {
       const base = iframe.src.split('?')[0];
@@ -829,11 +865,18 @@ function buildStudioTimelineBlocksHtml(it) {
   const blocks = (it.splices || [])
     .map((sp, i) => {
       const left = Math.min(98, (sp.start / timelineMax) * 100);
-      const width = Math.max(4, ((sp.end - sp.start) / timelineMax) * 100);
+      const width = Math.max(2, ((sp.end - sp.start) / timelineMax) * 100);
       return `<div class="timeline-block ${i === studioDraft.activeSpliceIdx ? 'active-block' : ''}" data-sp-idx="${i}" style="left:${left.toFixed(1)}%;width:${Math.min(100 - left, width).toFixed(1)}%" title="${esc(sp.note || `Splice #${i + 1}`)} (${formatTimeSec(sp.start)}→${formatTimeSec(sp.end)})">#${i + 1}</div>`;
     })
     .join('');
   return `${blocks}<div class="timeline-playhead" id="studioPlayhead" style="left:0%"></div>`;
+}
+
+function buildStudioTimelinePillsHtml(it) {
+  if (it.mediaType !== 'video') return '';
+  return (it.splices || [])
+    .map((sp, i) => `<button type="button" class="timeline-pill ${i === studioDraft.activeSpliceIdx ? 'active-pill' : ''}" data-sp-idx="${i}">#${i + 1} ${esc(formatClock(sp.start))}–${esc(formatClock(sp.end))}</button>`)
+    .join('');
 }
 
 function buildStudioSpliceRowsHtml(it) {
@@ -893,6 +936,8 @@ function updateStudioSplicerUi({ rebuildRows = true } = {}) {
   }
   const track = document.getElementById('studioTimelineTrack');
   if (track) track.innerHTML = buildStudioTimelineBlocksHtml(it);
+  const pills = document.getElementById('studioTimelinePills');
+  if (pills) pills.innerHTML = buildStudioTimelinePillsHtml(it);
   const activeLbl = document.getElementById('stActiveSpliceNum');
   if (activeLbl) activeLbl.textContent = `#${studioDraft.activeSpliceIdx + 1}`;
   const jumpBtn = document.getElementById('stJumpActiveBtn');
@@ -1027,7 +1072,7 @@ function renderStudioTab() {
                 <div class="safe-zone-top"></div>
                 <div class="safe-zone-bottom"></div>
               </div>
-              ${it.reactionCutaway && it.reactionCutaway !== 'none' ? `<div class="cutaway-pip-badge">Cutaway: ${esc(it.reactionCutaway)} (${esc(it.cutawayPlacement)})</div>` : ''}
+              <div id="stCutawayBadge" class="cutaway-pip-badge ${!it.reactionCutaway || it.reactionCutaway === 'none' ? 'hidden' : ''}">Cutaway: ${esc(it.reactionCutaway)} (${esc(it.cutawayPlacement)})</div>
             </div>
           </div>
 
@@ -1039,6 +1084,7 @@ function renderStudioTab() {
                     <span id="studioClockLabel">${it.videoProvider === 'direct_mp4' || it.videoProvider === 'youtube' ? 'Playhead: 0:00' : 'Type timestamps in Splices below'}</span>
                   </div>
                   <div class="timeline-track" id="studioTimelineTrack">${timelineBlocksHtml}</div>
+                  <div class="timeline-pills" id="studioTimelinePills">${buildStudioTimelinePillsHtml(it)}</div>
                   <div class="timeline-controls">
                     <button type="button" class="btn btn-sm" id="stMarkStartBtn">[ Set Start ]</button>
                     <button type="button" class="btn btn-sm" id="stMarkEndBtn">[ Set End ]</button>
@@ -1253,8 +1299,13 @@ window.addEventListener('message', (event) => {
 
 function attachVideoClockIfAvailable() {
   if (videoClockTimer) clearInterval(videoClockTimer);
-  ytLiveState = { time: 0, duration: 0, connected: false, lastSrc: '' };
+  ytLiveState = { time: 0, duration: 0, connected: false };
   studioPreviewStopAt = null;
+  if (ytPlayer) {
+    try { ytPlayer.destroy(); } catch {}
+    ytPlayer = null;
+    ytPlayerReady = false;
+  }
 
   const vid = document.getElementById('studioMediaEl');
   if (!vid) return;
@@ -1269,7 +1320,6 @@ function attachVideoClockIfAvailable() {
         return;
       }
       const curTime = vid.currentTime || 0;
-      const totTime = Number.isFinite(vid.duration) ? vid.duration : studioDraft?.item?.durationSec || 60;
       if (Number.isFinite(vid.duration) && studioDraft?.item) {
         studioDraft.item.durationSec = Math.round(vid.duration);
       }
@@ -1289,13 +1339,33 @@ function attachVideoClockIfAvailable() {
   }
 
   if (vid.tagName === 'IFRAME' && vid.src.includes('youtube.com/embed')) {
-    const subscribe = () => {
+    loadYouTubeApi().then((YT) => {
+      if (!YT || !document.body.contains(vid)) return;
       try {
-        vid.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'studioMediaEl', channel: 'widget' }), '*');
+        ytPlayer = new YT.Player(vid, {
+          events: {
+            onReady: () => {
+              ytPlayerReady = true;
+              ytLiveState.connected = true;
+              try {
+                const dur = ytPlayer.getDuration?.() || 0;
+                if (dur > 0) {
+                  ytLiveState.duration = dur;
+                  if (studioDraft?.item) {
+                    studioDraft.item.durationSec = Math.max(studioDraft.item.durationSec || 60, Math.round(dur));
+                    updateStudioSplicerUi({ rebuildRows: false });
+                  }
+                }
+                if (studioDraft?.playbackRate && studioDraft.playbackRate !== 1) {
+                  ytPlayer.setPlaybackRate?.(studioDraft.playbackRate);
+                }
+              } catch {}
+            },
+          },
+        });
       } catch {}
-    };
-    vid.addEventListener('load', subscribe);
-    subscribe();
+    });
+
     videoClockTimer = setInterval(() => {
       const lbl = document.getElementById('studioClockLabel');
       const head = document.getElementById('studioPlayhead');
@@ -1303,17 +1373,38 @@ function attachVideoClockIfAvailable() {
         clearInterval(videoClockTimer);
         return;
       }
-      if (!ytLiveState.connected) subscribe();
+
+      if (ytPlayer && ytPlayerReady && typeof ytPlayer.getCurrentTime === 'function') {
+        try {
+          const t = ytPlayer.getCurrentTime();
+          const d = ytPlayer.getDuration?.() || ytLiveState.duration;
+          if (typeof t === 'number' && !Number.isNaN(t)) ytLiveState.time = t;
+          if (typeof d === 'number' && d > 0) {
+            const prev = ytLiveState.duration;
+            ytLiveState.duration = d;
+            if (studioDraft?.item) studioDraft.item.durationSec = Math.max(studioDraft.item.durationSec || 60, Math.round(d));
+            if (!prev && studioDraft) updateStudioSplicerUi({ rebuildRows: false });
+          }
+          if (studioPreviewStopAt !== null && ytLiveState.time >= studioPreviewStopAt) {
+            const stopAt = studioPreviewStopAt;
+            studioPreviewStopAt = null;
+            ytPlayer.pauseVideo?.();
+            showToast(`Reached splice end (${formatTimeSec(stopAt)})`);
+          }
+        } catch {}
+      }
+
       const curTime = ytLiveState.time || 0;
       const totTime = ytLiveState.duration || 0;
-      lbl.textContent = ytLiveState.connected
-        ? `Playhead: ${formatClock(curTime)} / ${totTime ? formatClock(totTime) : '?:??'}`
-        : 'Press Play on video to sync live playhead (or type MM:SS)';
+      lbl.textContent =
+        ytPlayerReady || ytLiveState.connected
+          ? `Playhead: ${formatClock(curTime)} / ${totTime ? formatClock(totTime) : '?:??'}`
+          : 'Loading player API...';
       if (head && studioDraft?.item) {
         const max = getStudioTimelineMax(studioDraft.item);
         head.style.left = `${Math.min(99, (curTime / max) * 100).toFixed(1)}%`;
       }
-    }, 300);
+    }, 250);
   }
 }
 
@@ -1333,7 +1424,7 @@ function renderCardMedia(item) {
       ${playerHtml}
       <div class="card-splices-wrap">
         <div class="section-head" style="margin-bottom:5px">
-          <span>✂️ Splices (${splices.length}) · <code>MM:SS</code> or sec</span>
+          <span>✂️ Splices (<span class="card-splices-count">${splices.length}</span>) · <code>MM:SS</code> or sec</span>
           <button type="button" class="btn btn-sm card-add-splice">+ Add Splice</button>
         </div>
         <div class="splices-list">
@@ -1872,17 +1963,20 @@ document.getElementById('content').addEventListener('click', async (e) => {
       document.querySelectorAll('#studioShell .st-rate').forEach((b) => b.classList.toggle('active', Number(b.dataset.rate) === rate));
       const vid = document.getElementById('studioMediaEl');
       if (vid && vid.tagName === 'VIDEO') vid.playbackRate = rate;
-      else if (vid && vid.tagName === 'IFRAME' && vid.src.includes('youtube.com/embed')) sendYtCommand(vid, 'setPlaybackRate', [rate]);
+      else if (ytPlayer && ytPlayerReady && typeof ytPlayer.setPlaybackRate === 'function') ytPlayer.setPlaybackRate(rate);
       return;
     }
 
-    if (e.target.classList.contains('timeline-block')) {
+    if (e.target.classList.contains('timeline-block') || e.target.classList.contains('timeline-pill')) {
       syncStudioDraftFromDom();
       const idx = Number(e.target.dataset.spIdx || 0);
       studioDraft.activeSpliceIdx = idx;
       updateStudioSplicerUi({ rebuildRows: true });
       const sp = it.splices[idx];
-      if (sp) jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end);
+      if (sp) {
+        jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end);
+        showToast(`▶ Playing Splice #${idx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})`);
+      }
       return;
     }
 
@@ -2371,17 +2465,24 @@ document.getElementById('content').addEventListener('click', async (e) => {
     const lastEnd = list.querySelector('.splice-row:last-child .sp-end')?.value || '0';
     const startSec = parseTimeSec(lastEnd);
     list.insertAdjacentHTML('beforeend', buildSpliceRowHtml({ start: startSec, end: startSec + 12, note: '' }));
+    const cnt = card.querySelector('.card-splices-count');
+    if (cnt) cnt.textContent = String(list.querySelectorAll('.splice-row').length);
     return;
   }
   const spRow = e.target.closest('.splice-row');
   if (spRow) {
     if (e.target.classList.contains('sp-del')) {
-      if (card.querySelectorAll('.splice-row').length > 1) spRow.remove();
+      if (card.querySelectorAll('.splice-row').length > 1) {
+        spRow.remove();
+        const cnt = card.querySelector('.card-splices-count');
+        if (cnt) cnt.textContent = String(card.querySelectorAll('.splice-row').length);
+      }
       return;
     }
     if (e.target.classList.contains('sp-play')) {
       const startSec = parseTimeSec(spRow.querySelector('.sp-start').value);
-      jumpPlayerTo(card.querySelector('.media-box'), startSec);
+      const endSec = parseTimeSec(spRow.querySelector('.sp-end').value);
+      jumpPlayerTo(card.querySelector('.media-box'), startSec, endSec);
       return;
     }
   }
@@ -2579,6 +2680,19 @@ document.getElementById('content').addEventListener('change', (e) => {
     syncStudioDraftFromDom();
     studioDraft.dirty = true;
     updateStudioSplicerUi({ rebuildRows: false });
+  }
+  if (studioDraft && (e.target.id === 'stCutawaySel' || e.target.id === 'stCutawayPlaceSel')) {
+    syncStudioDraftFromDom();
+    studioDraft.dirty = true;
+    const badge = document.getElementById('stCutawayBadge');
+    if (badge) {
+      const c = studioDraft.item.reactionCutaway;
+      const p = studioDraft.item.cutawayPlacement;
+      badge.classList.toggle('hidden', !c || c === 'none');
+      badge.textContent = `Cutaway: ${c} (${p})`;
+    }
+    const dirtyPill = document.getElementById('stUnsavedPill');
+    if (dirtyPill) dirtyPill.classList.remove('hidden');
   }
 });
 
