@@ -10,15 +10,15 @@
       "id": "ep_ph_1",
       "number": 1,
       "langMode": "ph",
-      "summary": "Empty Pinoy Draft",
+      "summary": "Sarge Kentoy Bisaya Vines",
       "customSummary": false,
-      "name": "Episode 1 - Empty Pinoy Draft",
+      "name": "Episode 1 - Sarge Kentoy Bisaya Vines",
       "saved": false,
-      "dirty": false,
-      "itemCount": 0,
-      "spliceCount": 0,
+      "dirty": true,
+      "itemCount": 1,
+      "spliceCount": 1,
       "createdAt": "2026-12-23T07:25:51.489Z",
-      "updatedAt": "2026-12-23T07:25:51.489Z"
+      "updatedAt": "2026-12-23T07:25:54.373Z"
     },
     "savedEpisodes": []
   }

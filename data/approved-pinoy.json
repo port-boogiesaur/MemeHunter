@@ -1,1 +1,57 @@
-[]
+[
+  {
+    "id": "link_9eae3ddc9a",
+    "platform": "youtube",
+    "subsource": "Pasted Link (YouTube)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "9pmZhlMZF4U",
+    "thumbUrl": "https://i.ytimg.com/vi/9pmZhlMZF4U/hqdefault.jpg",
+    "langMode": "ph",
+    "editStyle": "pinoy_vid_cut",
+    "addedByLink": true,
+    "title": "Sarge Kentoy Bisaya Vines",
+    "mediaUrl": "https://www.youtube.com/watch?v=9pmZhlMZF4U",
+    "sourceUrl": "https://www.youtube.com/watch?v=9pmZhlMZF4U",
+    "score": 9999,
+    "era": "any",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "cutawayPlacement": "after_punchline",
+    "transitionStyle": "hard_cut",
+    "captionStyle": "pinoy_bold_stroke",
+    "cropMode": "full",
+    "fxTags": [
+      "bass_shake"
+    ],
+    "sfxTags": [
+      "vine_boom"
+    ],
+    "playbackRate": 1,
+    "userComment": "",
+    "clipStart": 0,
+    "clipEnd": 15,
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 15,
+        "role": "main",
+        "note": ""
+      }
+    ],
+    "durationSec": 60,
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Sarge Kentoy Bisaya Vines"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:25:54.117Z",
+    "approvedAt": "2026-12-23T07:25:54.373Z",
+    "status": "approved_for_edit"
+  }
+]
