@@ -5,8 +5,21 @@
     "savedEpisodes": []
   },
   "ph": {
-    "hasStartedOnce": false,
-    "activeEpisode": null,
+    "hasStartedOnce": true,
+    "activeEpisode": {
+      "id": "ep_ph_1",
+      "number": 1,
+      "langMode": "ph",
+      "summary": "Empty Pinoy Draft",
+      "customSummary": false,
+      "name": "Episode 1 - Empty Pinoy Draft",
+      "saved": false,
+      "dirty": false,
+      "itemCount": 0,
+      "spliceCount": 0,
+      "createdAt": "2026-12-23T07:25:51.489Z",
+      "updatedAt": "2026-12-23T07:25:51.489Z"
+    },
     "savedEpisodes": []
   }
 }
