@@ -1,34 +1,5 @@
 [
   {
-    "id": "rd_bed556fe9b",
-    "platform": "reddit",
-    "subsource": "r/cursedcomments",
-    "mediaType": "image",
-    "title": "cursed_suffix",
-    "mediaUrl": "https://i.redd.it/ycnr6atj1z7i1.png",
-    "thumbUrl": "https://i.redd.it/ycnr6atj1z7i1.png",
-    "sourceUrl": "https://redd.it/1ymi09b",
-    "score": 208,
-    "era": "recent",
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "cursed_suffix"
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:15:32.037Z"
-  },
-  {
     "id": "bi_8e23cbfd58",
     "platform": "facebook",
     "subsource": "web:facebook",
