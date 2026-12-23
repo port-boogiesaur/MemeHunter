@@ -1,5 +1,36 @@
 [
   {
+    "id": "rd_67b4d8b401",
+    "platform": "reddit",
+    "subsource": "r/rareinsults",
+    "mediaType": "image",
+    "title": "That one was spot on, and not really an insult.",
+    "mediaUrl": "https://i.redd.it/k7307wnvnu6i1.png",
+    "thumbUrl": "https://i.redd.it/k7307wnvnu6i1.png",
+    "sourceUrl": "https://redd.it/1yi1k6o",
+    "score": 9166,
+    "era": "recent",
+    "archetype": "surreal_non_sequitur",
+    "revealMode": "crop_reveal",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "speaker_1",
+        "preset": "narrator_deadpan",
+        "text": "That one was spot on, and not really an insult."
+      },
+      {
+        "speaker": "speaker_2",
+        "preset": "squeaky_kid",
+        "text": "Reply or twist..."
+      }
+    ],
+    "fetchedAt": "2026-12-23T04:16:45.785Z",
+    "approvedAt": "2026-12-23T04:21:34.094Z",
+    "status": "approved_for_edit"
+  },
+  {
     "id": "rd_d40c916ab8",
     "platform": "tiktok",
     "subsource": "r/texts",
