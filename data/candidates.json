@@ -1,34 +1,5 @@
 [
   {
-    "id": "rd_cdaacd0114",
-    "platform": "facebook",
-    "subsource": "r/terriblefacebookmemes",
-    "mediaType": "image",
-    "title": "Oh no, the annoying kids will have to get a job",
-    "mediaUrl": "https://i.redd.it/4n8ds9t7armh1.png",
-    "thumbUrl": "https://i.redd.it/4n8ds9t7armh1.png",
-    "sourceUrl": "https://redd.it/1w3mva6",
-    "score": 1093,
-    "era": "recent",
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "Oh no, the annoying kids will have to get a job"
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:16:45.785Z"
-  },
-  {
     "id": "rd_eedbb279a2",
     "platform": "tiktok",
     "subsource": "r/texts",
