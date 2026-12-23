@@ -1,5 +1,43 @@
 [
   {
+    "id": "yt_da5c9bbb02",
+    "platform": "video",
+    "subsource": "YouTube (14:29)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "78qbhEFc00w",
+    "title": "Out Of Context Memes",
+    "mediaUrl": "https://www.youtube.com/watch?v=78qbhEFc00w",
+    "thumbUrl": "https://i.ytimg.com/vi/78qbhEFc00w/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLCBCdafPJnFTfTroe5jizXx6DQlHA",
+    "sourceUrl": "https://www.youtube.com/watch?v=78qbhEFc00w",
+    "score": 1000,
+    "era": "any",
+    "durationSec": 869,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "archetype": "surreal_non_sequitur",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "speaker_1",
+        "preset": "narrator_deadpan",
+        "text": "Out Of Context Memes"
+      },
+      {
+        "speaker": "speaker_2",
+        "preset": "squeaky_kid",
+        "text": "Reply or twist..."
+      }
+    ],
+    "fetchedAt": "2026-12-23T05:25:56.839Z",
+    "userComment": "",
+    "langMode": "en",
+    "approvedAt": "2026-12-23T06:58:42.616Z",
+    "status": "approved_for_edit"
+  },
+  {
     "id": "rd_7dcbcfd0b0",
     "platform": "tiktok",
     "subsource": "r/texts",
