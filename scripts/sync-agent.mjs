@@ -46,25 +46,51 @@ async function prepareItems(items, outSubdir) {
       }
       prepared.push({ id: item.id, mediaType: 'image', localFile: fs.existsSync(localFile) ? localFile : null });
     } else if (item.mediaType === 'video') {
-      const clipFile = path.join(dir, `${item.id}_cut.mp4`);
-      const start = Math.max(0, Number(item.clipStart || 0));
-      const end = Math.max(start + 1, Number(item.clipEnd || start + 10));
-      const duration = end - start;
+      const splices =
+        Array.isArray(item.splices) && item.splices.length
+          ? item.splices
+          : [{ id: 'sp_1', start: Number(item.clipStart || 0), end: Number(item.clipEnd || 12), note: '' }];
 
-      if (!fs.existsSync(clipFile) && hasFfmpeg) {
-        if (item.videoProvider === 'direct_mp4' && item.mediaUrl?.startsWith('http')) {
+      let rawVid = null;
+      if (item.videoProvider !== 'direct_mp4' && ytAvailable && item.mediaUrl?.startsWith('http')) {
+        rawVid = path.join(dir, `${item.id}_raw.mp4`);
+        if (!fs.existsSync(rawVid)) {
           try {
-            execFileSync(FFMPEG, ['-y', '-ss', String(start), '-t', String(duration), '-i', item.mediaUrl, '-c:v', 'libx264', '-c:a', 'aac', clipFile], { stdio: 'pipe' });
-          } catch {}
-        } else if (ytAvailable && item.mediaUrl?.startsWith('http')) {
-          const rawVid = path.join(dir, `${item.id}_raw.mp4`);
-          try {
-            execFileSync('yt-dlp', ['-f', 'best[height<=720][ext=mp4]/best[ext=mp4]/best', '-o', rawVid, item.mediaUrl], { stdio: 'inherit' });
-            execFileSync(FFMPEG, ['-y', '-ss', String(start), '-t', String(duration), '-i', rawVid, '-c:v', 'libx264', '-c:a', 'aac', clipFile], { stdio: 'pipe' });
+            execFileSync('yt-dlp', ['-f', 'best[height<=720][ext=mp4]/best[ext=mp4]/best', '-o', rawVid, item.mediaUrl], {
+              stdio: 'inherit',
+            });
           } catch {}
         }
       }
-      prepared.push({ id: item.id, mediaType: 'video', clipStart: start, clipEnd: end, localFile: fs.existsSync(clipFile) ? clipFile : null });
+
+      const cutFiles = [];
+      for (let idx = 0; idx < splices.length; idx++) {
+        const sp = splices[idx];
+        const start = Math.max(0, Number(sp.start || 0));
+        const end = Math.max(start + 1, Number(sp.end || start + 10));
+        const duration = end - start;
+        const suffix = splices.length > 1 ? `_splice_${idx + 1}` : '_cut';
+        const clipFile = path.join(dir, `${item.id}${suffix}.mp4`);
+
+        if (!fs.existsSync(clipFile) && hasFfmpeg) {
+          const src = item.videoProvider === 'direct_mp4' ? item.mediaUrl : rawVid && fs.existsSync(rawVid) ? rawVid : null;
+          if (src) {
+            try {
+              execFileSync(FFMPEG, ['-y', '-ss', String(start), '-t', String(duration), '-i', src, '-c:v', 'libx264', '-c:a', 'aac', clipFile], {
+                stdio: 'pipe',
+              });
+            } catch {}
+          }
+        }
+        cutFiles.push({
+          spliceId: sp.id || `sp_${idx + 1}`,
+          start,
+          end,
+          note: sp.note || '',
+          localFile: fs.existsSync(clipFile) ? clipFile : null,
+        });
+      }
+      prepared.push({ id: item.id, mediaType: 'video', splices: cutFiles });
     }
   }
   return prepared;

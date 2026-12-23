@@ -33,6 +33,7 @@
       <nav class="tabs">
         <button class="tab active" data-tab="queue" id="tabQueue">Review Queue (0)</button>
         <button class="tab" data-tab="approved" id="tabApproved">Approved Pack (0)</button>
+        <button class="tab" data-tab="declined" id="tabDeclined">Declined (0)</button>
         <button class="tab" data-tab="humors" id="tabHumors">Humor Brain</button>
       </nav>
     </div>
@@ -82,17 +83,82 @@
       </div>
 
       <div class="paste-link-card">
-        <div class="paste-head">
-          <span class="paste-title">🔗 Found a banger while scrolling? Paste its link so the agent downloads &amp; edits it:</span>
+        <div class="paste-header-row">
+          <span class="paste-title">🔗 Paste Link Studio — Add your own scroll finds with full splices, voices &amp; edit notes</span>
+          <button type="button" id="toggleLinkStudioBtn" class="btn btn-sm">Expand Studio ▾</button>
         </div>
-        <div class="paste-grid">
-          <input id="pasteUrlInput" type="url" placeholder="Paste TikTok / YouTube / Facebook / IG / X / direct video or image link..." />
-          <input id="pasteStartInput" type="number" min="0" placeholder="Start (s)" title="Optional start time in seconds" />
-          <input id="pasteEndInput" type="number" min="1" placeholder="End (s)" title="Optional end time in seconds" />
-          <input id="pasteCommentInput" type="text" placeholder="Comment / Edit instructions for this clip (optional)..." />
-          <div class="paste-btns">
-            <button type="button" id="pasteApproveBtn" class="btn btn-approve btn-sm">Save to Approved ✓</button>
-            <button type="button" id="pasteQueueBtn" class="btn btn-sm">+ Queue</button>
+
+        <div class="paste-quick-row">
+          <input id="pasteUrlInput" type="url" placeholder="Paste TikTok / YouTube / Facebook / IG / X / direct MP4 or Image link..." />
+          <button type="button" id="pasteInspectBtn" class="btn btn-sm">Load Preview 🔍</button>
+          <button type="button" id="pasteQuickApproveBtn" class="btn btn-approve btn-sm">Quick Save ✓</button>
+        </div>
+
+        <div id="linkStudioBody" class="link-studio-body hidden">
+          <div class="link-studio-grid">
+            <div id="pastePreviewBox" class="media-box">
+              <div style="color:var(--muted);font-size:0.82rem;padding:24px;text-align:center">Paste a link and click <b>Load Preview</b> to watch &amp; splice it right here.</div>
+            </div>
+
+            <div class="link-studio-fields">
+              <label class="field">Title / Label
+                <input id="pasteTitleInput" type="text" placeholder="Auto-filled or custom title..." />
+              </label>
+
+              <div class="fields">
+                <label class="field">Humor Style
+                  <select id="pasteArchetypeSelect"></select>
+                </label>
+                <label class="field">Edit Style
+                  <select id="pasteRevealSelect"></select>
+                </label>
+                <label class="field">Format
+                  <select id="pasteFormatSelect">
+                    <option value="both">both (16:9 &amp; 9:16)</option>
+                    <option value="9:16">9:16 Shorts/Reels</option>
+                    <option value="16:9">16:9 Compilation</option>
+                  </select>
+                </label>
+                <label class="field" id="pasteCutawayWrap">Reaction Cutaway
+                  <select id="pasteCutawaySelect">
+                    <option value="none">none</option>
+                    <option value="elon_stare">elon_stare</option>
+                    <option value="uncanny_cat">uncanny_cat</option>
+                    <option value="stretched_mouth">stretched_mouth</option>
+                    <option value="blind_sage">blind_sage</option>
+                    <option value="bishop_piece">bishop_piece</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="splices-section">
+                <div class="section-head">
+                  <span>✂️ Video Splices (supports seconds like <code>85</code> or <code>1:25</code>)</span>
+                  <button type="button" id="pasteAddSpliceBtn" class="btn btn-sm">+ Add Splice</button>
+                </div>
+                <div id="pasteSplicesList" class="splices-list"></div>
+              </div>
+
+              <div class="comment-box">
+                <label class="field">💬 Your Comment / Edit Instructions for Agent
+                  <textarea id="pasteCommentInput" placeholder="Tell me what to zoom, censor, speed up, caption, or cut in this link..."></textarea>
+                </label>
+              </div>
+
+              <div class="splices-section">
+                <div class="section-head">
+                  <span>🎙️ Voice / Caption Lines</span>
+                  <button type="button" id="pasteAddLineBtn" class="btn btn-sm">+ Add Line</button>
+                </div>
+                <div id="pasteLinesList" class="lines"></div>
+              </div>
+
+              <div class="actions">
+                <button type="button" id="pasteResetBtn" class="btn btn-sm">Reset</button>
+                <button type="button" id="pasteQueueBtn" class="btn btn-sm">+ Send to Queue</button>
+                <button type="button" id="pasteApproveBtn" class="btn btn-approve">Save to Approved ✓</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

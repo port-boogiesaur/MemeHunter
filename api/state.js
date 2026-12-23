@@ -5,12 +5,13 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
   try {
-    const [humors, humorRequests, candidates, approvedEn, approvedPinoy, decisions] = await Promise.all([
+    const [humors, humorRequests, candidates, approvedEn, approvedPinoy, declined, decisions] = await Promise.all([
       readData('humors', []),
       readData('humor-requests', []),
       readData('candidates', []),
       readData('approved-memes', []),
       readData('approved-pinoy', []),
+      readData('declined', []),
       readData('decisions', { approvedIds: [], declinedIds: [] }),
     ]);
 
@@ -21,6 +22,7 @@ export default async function handler(req, res) {
       queue: candidates.map((c) => ({ langMode: 'en', ...c })),
       approved: approvedEn.map((a) => ({ langMode: 'en', ...a })),
       approvedPinoy: approvedPinoy.map((a) => ({ langMode: 'ph', ...a })),
+      declined: declined.map((d) => ({ langMode: 'en', ...d })),
       decisions,
     });
   } catch (err) {

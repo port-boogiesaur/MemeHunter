@@ -127,9 +127,16 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Valid http(s) URL is required' });
     }
 
+    const meta = detectLinkMetadata(url);
+
+    // Quick inspect mode so the Paste Link Studio can preview + auto-fill title before saving
+    if (body.action === 'inspect') {
+      const detectedTitle = (await fetchOEmbedTitle(url, meta.videoProvider)) || '';
+      return res.status(200).json({ ok: true, meta, detectedTitle });
+    }
+
     const langMode = body.langMode === 'ph' ? 'ph' : 'en';
     const destination = body.destination === 'queue' ? 'queue' : 'approved';
-    const meta = detectLinkMetadata(url);
 
     let title = String(body.title || '').trim();
     if (!title) {
@@ -137,9 +144,22 @@ export default async function handler(req, res) {
     }
 
     const id = makeId(`${langMode}_${url}`);
-    const clipStart = Math.max(0, Number(body.clipStart || 0));
-    const clipEnd = Math.max(clipStart + 1, Number(body.clipEnd || 15));
+    const rawSplices = Array.isArray(body.splices) && body.splices.length ? body.splices : null;
+    const clipStart = Math.max(0, Number(rawSplices ? rawSplices[0].start : body.clipStart || 0));
+    const clipEnd = Math.max(clipStart + 1, Number(rawSplices ? rawSplices[0].end : body.clipEnd || 15));
+    const splices = rawSplices
+      ? rawSplices.map((s, idx) => ({
+          id: s.id || `sp_${idx + 1}`,
+          start: Math.max(0, Number(s.start || 0)),
+          end: Math.max(Number(s.start || 0) + 1, Number(s.end || 15)),
+          note: String(s.note || '').trim(),
+        }))
+      : meta.mediaType === 'video'
+      ? [{ id: 'sp_1', start: clipStart, end: clipEnd, note: '' }]
+      : [];
+
     const userComment = String(body.userComment || '').trim();
+    const customLines = Array.isArray(body.lines) && body.lines.length ? body.lines : null;
 
     const item = {
       id,
@@ -153,14 +173,14 @@ export default async function handler(req, res) {
       score: 9999,
       era: 'any',
       archetype: body.archetype || (langMode === 'ph' ? 'pinoy_kanto_random' : 'surreal_non_sequitur'),
-      revealMode: meta.mediaType === 'video' ? 'video_clip' : 'crop_reveal',
+      revealMode: body.revealMode || (meta.mediaType === 'video' ? 'video_clip' : 'crop_reveal'),
       formatTarget: body.formatTarget || 'both',
-      reactionCutaway: 'none',
+      reactionCutaway: body.reactionCutaway || 'none',
       userComment,
-      ...(meta.mediaType === 'video' ? { clipStart, clipEnd, durationSec: Math.max(60, clipEnd) } : {}),
-      lines: userComment
+      ...(meta.mediaType === 'video' ? { clipStart, clipEnd, splices, durationSec: Math.max(60, clipEnd) } : {}),
+      lines: customLines || (userComment
         ? [{ speaker: 'instruction', preset: 'narrator_deadpan', text: userComment }]
-        : [{ speaker: 'setup', preset: 'narrator_deadpan', text: title }],
+        : [{ speaker: 'setup', preset: 'narrator_deadpan', text: title }]),
       fetchedAt: new Date().toISOString(),
     };
 
