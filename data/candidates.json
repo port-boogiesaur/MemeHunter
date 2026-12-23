@@ -1,34 +1,5 @@
 [
   {
-    "id": "bi_f142add60e",
-    "platform": "old_archive",
-    "subsource": "web:old_archive",
-    "mediaType": "image",
-    "title": "christmas word search pdf puzzles free download | Label Studio",
-    "mediaUrl": "https://labelstudio.deepgram.com/images/christmas-word-search-free-printable-pdf-puzzles-free-printables-8306.webp",
-    "thumbUrl": "https://labelstudio.deepgram.com/images/christmas-word-search-free-printable-pdf-puzzles-free-printables-8306.webp",
-    "sourceUrl": "https://labelstudio.deepgram.com/images/christmas-word-search-free-printable-pdf-puzzles-free-printables-8306.webp",
-    "score": 100,
-    "era": "any",
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "christmas word search pdf puzzles free download | Label Studio"
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:16:45.785Z"
-  },
-  {
     "id": "rd_a01e599198",
     "platform": "reddit",
     "subsource": "r/rareinsults",
