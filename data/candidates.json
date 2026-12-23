@@ -1,5 +1,38 @@
 [
   {
+    "id": "yt_eda3417f9e",
+    "platform": "youtube",
+    "subsource": "YouTube (8:02)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "eo6DHb59Ffc",
+    "title": "Filipino Core: Bagyo Ka Lang Pinoy Kami!",
+    "mediaUrl": "https://www.youtube.com/watch?v=eo6DHb59Ffc",
+    "thumbUrl": "https://i.ytimg.com/vi/eo6DHb59Ffc/hqdefault.jpg?sqp=-oaymwEcCOADEI4CSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDMXFbkBQ3B-0CugvNe89jjfEhdLQ",
+    "sourceUrl": "https://www.youtube.com/watch?v=eo6DHb59Ffc",
+    "score": 900,
+    "era": "any",
+    "durationSec": 482,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "tagalog",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_cctv_gulat",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "lines": [
+      {
+        "speaker": "clip_note",
+        "preset": "narrator_deadpan",
+        "text": "Filipino Core: Bagyo Ka Lang Pinoy Kami!"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:51:28.996Z"
+  },
+  {
     "id": "yt_e807becfdc",
     "platform": "youtube",
     "subsource": "YouTube (7:01)",
