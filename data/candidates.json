@@ -1,34 +1,5 @@
 [
   {
-    "id": "rd_a45a219409",
-    "platform": "x",
-    "subsource": "r/NonPoliticalTwitter",
-    "mediaType": "image",
-    "title": "Beating the allegations",
-    "mediaUrl": "https://i.redd.it/wnw246xnhb8i1.png",
-    "thumbUrl": "https://i.redd.it/wnw246xnhb8i1.png",
-    "sourceUrl": "https://redd.it/1ynv4o1",
-    "score": 4935,
-    "era": "recent",
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "Beating the allegations"
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:16:45.785Z"
-  },
-  {
     "id": "bi_2c8a2b0aa2",
     "platform": "old_archive",
     "subsource": "web:old_archive",
