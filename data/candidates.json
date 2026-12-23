@@ -1,5 +1,87 @@
 [
   {
+    "id": "tt_35c6269421",
+    "platform": "tiktok",
+    "subsource": "TikTok Raw Clip",
+    "mediaType": "video",
+    "videoProvider": "tiktok",
+    "tiktokId": "7715186437645176103",
+    "title": "First Time Eating Filipino Food 🇵🇭 #Philippines #FilipinoFood #FoodReview #Eating #FYP",
+    "mediaUrl": "https://www.tiktok.com/@valieats/video/7715186437645176103",
+    "thumbUrl": "",
+    "sourceUrl": "https://www.tiktok.com/@valieats/video/7715186437645176103",
+    "score": 1100,
+    "era": "any",
+    "durationSec": 30,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "First Time Eating Filipino Food 🇵🇭 #Philippines #FilipinoFood #FoodReview #Eating #FYP"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:49:35.186Z"
+  },
+  {
+    "id": "yt_cc90299256",
+    "platform": "youtube",
+    "subsource": "YouTube (4:28)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "0mWsCXpNv_s",
+    "title": "Bisaya version Peppa pig 5 (#cttoofvideo )",
+    "mediaUrl": "https://www.youtube.com/watch?v=0mWsCXpNv_s",
+    "thumbUrl": "https://i.ytimg.com/vi/0mWsCXpNv_s/hqdefault.jpg?sqp=-oaymwE2COADEI4CSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgBjAKAAuADigIMCAAQARg4IGUoZDAP&rs=AOn4CLC2sFLSeYZPOoLcAGakaQzCj3vB0Q",
+    "sourceUrl": "https://www.youtube.com/watch?v=0mWsCXpNv_s",
+    "score": 900,
+    "era": "any",
+    "durationSec": 268,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "Bisaya version Peppa pig 5 (#cttoofvideo )"
+      }
+    ],
+    "fetchedAt": "2026-12-23T07:49:35.186Z"
+  },
+  {
     "id": "yt_51627a75c9",
     "platform": "youtube",
     "subsource": "YouTube (4:33)",
