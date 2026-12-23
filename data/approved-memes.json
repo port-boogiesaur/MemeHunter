@@ -1,5 +1,36 @@
 [
   {
+    "id": "rd_a01e599198",
+    "platform": "reddit",
+    "subsource": "r/rareinsults",
+    "mediaType": "image",
+    "title": "regarding ugly vfx in modern movies",
+    "mediaUrl": "https://i.redd.it/pov53mjaft8i1.png",
+    "thumbUrl": "https://i.redd.it/pov53mjaft8i1.png",
+    "sourceUrl": "https://redd.it/1ypugrf",
+    "score": 6804,
+    "era": "recent",
+    "archetype": "surreal_non_sequitur",
+    "revealMode": "crop_reveal",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "speaker_1",
+        "preset": "narrator_deadpan",
+        "text": "regarding ugly vfx in modern movies"
+      },
+      {
+        "speaker": "speaker_2",
+        "preset": "squeaky_kid",
+        "text": "Reply or twist..."
+      }
+    ],
+    "fetchedAt": "2026-12-23T04:16:45.785Z",
+    "approvedAt": "2026-12-23T04:18:12.785Z",
+    "status": "approved_for_edit"
+  },
+  {
     "id": "rd_a39c0b52ff",
     "platform": "tiktok",
     "subsource": "r/texts",
