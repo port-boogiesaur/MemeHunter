@@ -1,34 +1,5 @@
 [
   {
-    "id": "bi_2c8a2b0aa2",
-    "platform": "old_archive",
-    "subsource": "web:old_archive",
-    "mediaType": "image",
-    "title": "Christmas Word Searches Printable Free - Printable Templates Hub",
-    "mediaUrl": "https://printabletemplateshub.com/wp-content/uploads/2026/12/free-printable-christmas-word-search-768x970.jpg",
-    "thumbUrl": "https://printabletemplateshub.com/wp-content/uploads/2026/12/free-printable-christmas-word-search-768x970.jpg",
-    "sourceUrl": "https://printabletemplateshub.com/wp-content/uploads/2026/12/free-printable-christmas-word-search-768x970.jpg",
-    "score": 100,
-    "era": "any",
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "Christmas Word Searches Printable Free - Printable Templates Hub"
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:16:45.785Z"
-  },
-  {
     "id": "rd_2b639ea92e",
     "platform": "reddit",
     "subsource": "r/rareinsults",
