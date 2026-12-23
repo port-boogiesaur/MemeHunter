@@ -75,6 +75,9 @@ let ytLiveState = { time: 0, duration: 0, connected: false };
 let ytPlayer = null;
 let ytPlayerReady = false;
 let ytApiPromise = null;
+let isScrubbingTimeline = false;
+let scrubHoldTimer = null;
+let scrubLastSec = 0;
 
 function loadYouTubeApi() {
   if (window.YT && typeof window.YT.Player === 'function') return Promise.resolve(window.YT);
@@ -578,13 +581,15 @@ document.getElementById('epEditTitleBtn').addEventListener('click', async () => 
 });
 
 // ---------------- SHARED CARD MEDIA / ROWS ----------------
-function buildSpliceRowHtml(sp = { start: 0, end: 12, note: '' }) {
+function buildSpliceRowHtml(sp = { start: 0, end: 12, note: '', muteAudio: false }) {
+  const muted = Boolean(sp.muteAudio);
   return `
     <div class="splice-row">
       <input type="text" class="sp-start splice-time" value="${esc(formatTimeSec(sp.start))}" placeholder="0:00" title="Start (e.g. 1:25 or 85)" />
       <span style="text-align:center;color:var(--muted)">→</span>
       <input type="text" class="sp-end splice-time" value="${esc(formatTimeSec(sp.end))}" placeholder="0:12" title="End (e.g. 1:40 or 100)" />
       <input type="text" class="sp-note" value="${esc(sp.note || '')}" placeholder="Splice label/note..." />
+      <button type="button" class="btn btn-sm btn-mute sp-mute ${muted ? 'muted' : ''}" data-muted="${muted ? 'true' : 'false'}" title="${muted ? 'Sound Removed (Muted)' : 'Remove Sound'}">${muted ? '🔇' : '🔊'}</button>
       <button type="button" class="btn btn-sm sp-play" title="Jump preview to this splice">▶</button>
       <button type="button" class="btn btn-sm sp-del" title="Remove splice">×</button>
     </div>`;
@@ -647,7 +652,7 @@ function getCurrentStudioTimeSec() {
   return null;
 }
 
-function jumpPlayerTo(container, startSec, endSec = null) {
+function jumpPlayerTo(container, startSec, endSec = null, muteAudio = null) {
   if (!container) return;
   const s = Math.max(0, Number(startSec || 0));
   const hasEnd = endSec !== null && endSec !== undefined && Number(endSec) > s;
@@ -660,6 +665,8 @@ function jumpPlayerTo(container, startSec, endSec = null) {
     if (iframe.src.includes('youtube.com/embed')) {
       if (iframe.id === 'studioMediaEl' && ytPlayer && ytPlayerReady && typeof ytPlayer.seekTo === 'function') {
         try {
+          if (muteAudio === true) ytPlayer.mute?.();
+          else if (muteAudio === false) ytPlayer.unMute?.();
           ytPlayer.seekTo(s, true);
           ytPlayer.playVideo();
           return;
@@ -668,7 +675,8 @@ function jumpPlayerTo(container, startSec, endSec = null) {
       const base = iframe.src.split('?')[0];
       const originParam = `&origin=${encodeURIComponent(window.location.origin)}`;
       const endParam = hasEnd && container.id !== 'studioPlayerFrame' ? `&end=${Math.floor(Number(endSec))}` : '';
-      iframe.src = `${base}?start=${Math.floor(s)}${endParam}&autoplay=1&enablejsapi=1&playsinline=1${originParam}`;
+      const muteParam = muteAudio === true ? '&mute=1' : '';
+      iframe.src = `${base}?start=${Math.floor(s)}${endParam}${muteParam}&autoplay=1&enablejsapi=1&playsinline=1${originParam}`;
       if (iframe.id === 'studioMediaEl') {
         ytLiveState.connected = false;
         ytPlayerReady = false;
@@ -681,6 +689,7 @@ function jumpPlayerTo(container, startSec, endSec = null) {
       iframe.src = base;
     }
   } else if (video) {
+    if (muteAudio !== null) video.muted = Boolean(muteAudio);
     video.currentTime = s;
     video.play().catch(() => {});
   }
@@ -691,11 +700,13 @@ function readSplicesFrom(container) {
     const start = parseTimeSec(row.querySelector('.sp-start').value);
     const rawEnd = parseTimeSec(row.querySelector('.sp-end').value);
     const end = Math.max(start + 1, rawEnd);
+    const muteBtn = row.querySelector('.sp-mute, .st-sp-mute');
     return {
       id: `sp_${idx + 1}`,
       start,
       end,
       role: row.querySelector('.sp-role')?.value || 'main',
+      muteAudio: muteBtn ? muteBtn.dataset.muted === 'true' : false,
       note: row.querySelector('.sp-note')?.value.trim() || '',
     };
   });
@@ -738,9 +749,10 @@ function normalizeItemForStudio(item) {
             start: Number(s.start || 0),
             end: Math.max(Number(s.start || 0) + 1, Number(s.end || 15)),
             role: s.role || 'main',
+            muteAudio: Boolean(s.muteAudio),
             note: s.note || '',
           }))
-        : [{ id: 'sp_1', start: Number(clone.clipStart || 0), end: Number(clone.clipEnd || 15), role: 'main', note: '' }];
+        : [{ id: 'sp_1', start: Number(clone.clipStart || 0), end: Number(clone.clipEnd || 15), role: 'main', muteAudio: false, note: '' }];
   } else {
     clone.splices = Array.isArray(clone.splices) ? clone.splices : [];
   }
@@ -869,13 +881,37 @@ function buildStudioTimelineBlocksHtml(it) {
       return `<div class="timeline-block ${i === studioDraft.activeSpliceIdx ? 'active-block' : ''}" data-sp-idx="${i}" style="left:${left.toFixed(1)}%;width:${Math.min(100 - left, width).toFixed(1)}%" title="${esc(sp.note || `Splice #${i + 1}`)} (${formatTimeSec(sp.start)}→${formatTimeSec(sp.end)})">#${i + 1}</div>`;
     })
     .join('');
-  return `${blocks}<div class="timeline-playhead" id="studioPlayhead" style="left:0%"></div>`;
+
+  const curTime = ytPlayerReady ? ytLiveState.time : Number(document.getElementById('studioMediaEl')?.currentTime || 0);
+  const curPct = Math.max(0, Math.min(100, (curTime / Math.max(1, timelineMax)) * 100));
+
+  const previewMedia =
+    it.videoProvider === 'direct_mp4' && it.mediaUrl
+      ? `<video id="scrubPreviewVideo" muted preload="metadata" src="${esc(it.mediaUrl)}"></video>`
+      : it.videoProvider === 'youtube' && it.youtubeId
+      ? `<img id="scrubPreviewImg" src="https://i.ytimg.com/vi/${esc(it.youtubeId)}/mqdefault.jpg" alt="Frame preview" />`
+      : it.thumbUrl
+      ? `<img id="scrubPreviewImg" src="${esc(it.thumbUrl)}" alt="Preview" />`
+      : `<div style="font-size:0.7rem;color:var(--muted)">Frame preview</div>`;
+
+  return `
+    <div class="timeline-fill" id="studioTimelineFill" style="width:${curPct.toFixed(2)}%"></div>
+    ${blocks}
+    <div class="timeline-playhead" id="studioPlayhead" style="left:${curPct.toFixed(2)}%"></div>
+    <div class="timeline-knob" id="studioTimelineKnob" style="left:${curPct.toFixed(2)}%"></div>
+    <div class="scrub-preview-card hidden" id="scrubPreviewCard">
+      <div class="scrub-preview-thumb">${previewMedia}</div>
+      <div class="scrub-preview-meta">
+        <span id="scrubPreviewTime">0:00</span>
+        <span class="scrub-preview-hint" id="scrubPreviewHint">Hold 0.9s for frame</span>
+      </div>
+    </div>`;
 }
 
 function buildStudioTimelinePillsHtml(it) {
   if (it.mediaType !== 'video') return '';
   return (it.splices || [])
-    .map((sp, i) => `<button type="button" class="timeline-pill ${i === studioDraft.activeSpliceIdx ? 'active-pill' : ''}" data-sp-idx="${i}">#${i + 1} ${esc(formatClock(sp.start))}–${esc(formatClock(sp.end))}</button>`)
+    .map((sp, i) => `<button type="button" class="timeline-pill ${i === studioDraft.activeSpliceIdx ? 'active-pill' : ''}" data-sp-idx="${i}">#${i + 1} ${esc(formatClock(sp.start))}–${esc(formatClock(sp.end))}${sp.muteAudio ? ' 🔇' : ''}</button>`)
     .join('');
 }
 
@@ -883,6 +919,7 @@ function buildStudioSpliceRowsHtml(it) {
   return (it.splices || [])
     .map((sp, idx) => {
       const dur = Math.max(1, Math.round(sp.end - sp.start));
+      const muted = Boolean(sp.muteAudio);
       return `
         <div class="studio-splice-row ${idx === studioDraft.activeSpliceIdx ? 'active-sp' : ''}" data-sp-idx="${idx}">
           <span class="sp-badge st-select-sp" title="Click to select for Set Start / Set End">#${idx + 1}</span>
@@ -893,6 +930,7 @@ function buildStudioSpliceRowsHtml(it) {
             ${SPLICE_ROLES.map((r) => `<option value="${r}" ${sp.role === r ? 'selected' : ''}>${r}</option>`).join('')}
           </select>
           <input type="text" class="sp-note" value="${esc(sp.note || '')}" placeholder="Cut label (${dur}s)..." />
+          <button type="button" class="btn btn-sm btn-mute st-sp-mute ${muted ? 'muted' : ''}" data-muted="${muted ? 'true' : 'false'}" title="${muted ? 'Sound Removed (Click to restore)' : 'Remove Sound from this Splice'}">${muted ? '🔇 Muted' : '🔊 Sound'}</button>
           <button type="button" class="btn btn-sm st-sp-play" title="Play splice (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})">▶</button>
           <button type="button" class="btn btn-sm st-sp-dup" title="Duplicate splice">⧉</button>
           <button type="button" class="btn btn-sm st-sp-del" title="Delete splice">×</button>
@@ -1324,9 +1362,14 @@ function attachVideoClockIfAvailable() {
         studioDraft.item.durationSec = Math.round(vid.duration);
       }
       lbl.textContent = `Playhead: ${formatClock(curTime)} / ${Number.isFinite(vid.duration) ? formatClock(vid.duration) : '?:??'}`;
-      if (head && studioDraft?.item) {
+      if (!isScrubbingTimeline && head && studioDraft?.item) {
         const max = getStudioTimelineMax(studioDraft.item);
-        head.style.left = `${Math.min(99, (curTime / max) * 100).toFixed(1)}%`;
+        const pct = Math.min(100, (curTime / max) * 100).toFixed(2);
+        head.style.left = `${pct}%`;
+        const knob = document.getElementById('studioTimelineKnob');
+        const fill = document.getElementById('studioTimelineFill');
+        if (knob) knob.style.left = `${pct}%`;
+        if (fill) fill.style.width = `${pct}%`;
       }
       if (studioPreviewStopAt !== null && curTime >= studioPreviewStopAt && !vid.paused) {
         const stopAt = studioPreviewStopAt;
@@ -1396,13 +1439,20 @@ function attachVideoClockIfAvailable() {
 
       const curTime = ytLiveState.time || 0;
       const totTime = ytLiveState.duration || 0;
-      lbl.textContent =
-        ytPlayerReady || ytLiveState.connected
-          ? `Playhead: ${formatClock(curTime)} / ${totTime ? formatClock(totTime) : '?:??'}`
-          : 'Loading player API...';
-      if (head && studioDraft?.item) {
-        const max = getStudioTimelineMax(studioDraft.item);
-        head.style.left = `${Math.min(99, (curTime / max) * 100).toFixed(1)}%`;
+      if (!isScrubbingTimeline) {
+        lbl.textContent =
+          ytPlayerReady || ytLiveState.connected
+            ? `Playhead: ${formatClock(curTime)} / ${totTime ? formatClock(totTime) : '?:??'}`
+            : 'Loading player API...';
+        if (head && studioDraft?.item) {
+          const max = getStudioTimelineMax(studioDraft.item);
+          const pct = Math.min(100, (curTime / max) * 100).toFixed(2);
+          head.style.left = `${pct}%`;
+          const knob = document.getElementById('studioTimelineKnob');
+          const fill = document.getElementById('studioTimelineFill');
+          if (knob) knob.style.left = `${pct}%`;
+          if (fill) fill.style.width = `${pct}%`;
+        }
       }
     }, 250);
   }
@@ -1714,19 +1764,23 @@ document.querySelectorAll('.tab').forEach((btn) => {
 
 // ---------------- MODE & TOP CONSOLE EVENTS ----------------
 document.getElementById('modeEnBtn').addEventListener('click', () => {
+  const switched = langMode !== 'en';
   langMode = 'en';
   studioDraft = null;
   localStorage.setItem('memehunter_lang_mode', 'en');
   applyModeChrome();
   render();
+  if (switched) showIntroOverlay();
 });
 
 document.getElementById('modePhBtn').addEventListener('click', () => {
+  const switched = langMode !== 'ph';
   langMode = 'ph';
   studioDraft = null;
   localStorage.setItem('memehunter_lang_mode', 'ph');
   applyModeChrome();
   render();
+  if (switched) showIntroOverlay();
 });
 
 document.getElementById('platformChips').addEventListener('change', (e) => {
@@ -1967,25 +2021,22 @@ document.getElementById('content').addEventListener('click', async (e) => {
       return;
     }
 
-    if (e.target.classList.contains('timeline-block') || e.target.classList.contains('timeline-pill')) {
+    if (e.target.classList.contains('timeline-pill')) {
       syncStudioDraftFromDom();
       const idx = Number(e.target.dataset.spIdx || 0);
       studioDraft.activeSpliceIdx = idx;
       updateStudioSplicerUi({ rebuildRows: true });
       const sp = it.splices[idx];
       if (sp) {
-        jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end);
-        showToast(`▶ Playing Splice #${idx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})`);
+        const mute = Boolean(sp.muteAudio) || (it.fxTags || []).includes('mute_original_audio');
+        jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end, mute);
+        showToast(`▶ Playing Splice #${idx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})${sp.muteAudio ? ' 🔇' : ''}`);
       }
       return;
     }
 
-    if (e.target.id === 'studioTimelineTrack') {
-      const rect = e.target.getBoundingClientRect();
-      const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-      const seekSec = Math.round(pct * getStudioTimelineMax(it));
-      jumpPlayerTo(document.getElementById('studioPlayerFrame'), seekSec, null);
-      showToast(`Seeked to ${formatClock(seekSec)}`);
+    if (e.target.id === 'studioTimelineTrack' || e.target.classList.contains('timeline-block')) {
+      // Handled smoothly by pointerdown / pointerup scrubber listener
       return;
     }
 
@@ -2048,8 +2099,9 @@ document.getElementById('content').addEventListener('click', async (e) => {
       syncStudioDraftFromDom();
       const sp = it.splices[studioDraft.activeSpliceIdx];
       if (sp) {
-        jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end);
-        showToast(`▶ Playing Splice #${studioDraft.activeSpliceIdx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})`);
+        const mute = Boolean(sp.muteAudio) || (it.fxTags || []).includes('mute_original_audio');
+        jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end, mute);
+        showToast(`▶ Playing Splice #${studioDraft.activeSpliceIdx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})${sp.muteAudio ? ' 🔇' : ''}`);
       }
       return;
     }
@@ -2057,14 +2109,34 @@ document.getElementById('content').addEventListener('click', async (e) => {
     const stSpRow = e.target.closest('.studio-splice-row');
     if (stSpRow) {
       const idx = Number(stSpRow.dataset.spIdx || 0);
+      if (e.target.classList.contains('st-sp-mute')) {
+        syncStudioDraftFromDom();
+        const sp = it.splices[idx];
+        if (sp) {
+          sp.muteAudio = !sp.muteAudio;
+          studioDraft.dirty = true;
+          updateStudioSplicerUi({ rebuildRows: true });
+          const vid = document.getElementById('studioMediaEl');
+          if (idx === studioDraft.activeSpliceIdx) {
+            if (vid && vid.tagName === 'VIDEO') vid.muted = Boolean(sp.muteAudio);
+            else if (ytPlayer && ytPlayerReady) {
+              if (sp.muteAudio) ytPlayer.mute?.();
+              else ytPlayer.unMute?.();
+            }
+          }
+          showToast(sp.muteAudio ? `🔇 Sound removed on Splice #${idx + 1}` : `🔊 Sound restored on Splice #${idx + 1}`);
+        }
+        return;
+      }
       if (e.target.classList.contains('st-sp-play')) {
         syncStudioDraftFromDom();
         studioDraft.activeSpliceIdx = idx;
         updateStudioSplicerUi({ rebuildRows: false });
         const sp = it.splices[idx];
         if (sp) {
-          jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end);
-          showToast(`▶ Playing Splice #${idx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})`);
+          const mute = Boolean(sp.muteAudio) || (it.fxTags || []).includes('mute_original_audio');
+          jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end, mute);
+          showToast(`▶ Playing Splice #${idx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})${sp.muteAudio ? ' 🔇' : ''}`);
         }
         return;
       }
@@ -2479,10 +2551,20 @@ document.getElementById('content').addEventListener('click', async (e) => {
       }
       return;
     }
+    if (e.target.classList.contains('sp-mute')) {
+      const next = e.target.dataset.muted !== 'true';
+      e.target.dataset.muted = next ? 'true' : 'false';
+      e.target.classList.toggle('muted', next);
+      e.target.textContent = next ? '🔇' : '🔊';
+      e.target.title = next ? 'Sound Removed (Muted)' : 'Remove Sound';
+      showToast(next ? '🔇 Splice audio will be removed' : '🔊 Splice audio kept');
+      return;
+    }
     if (e.target.classList.contains('sp-play')) {
       const startSec = parseTimeSec(spRow.querySelector('.sp-start').value);
       const endSec = parseTimeSec(spRow.querySelector('.sp-end').value);
-      jumpPlayerTo(card.querySelector('.media-box'), startSec, endSec);
+      const mute = spRow.querySelector('.sp-mute')?.dataset.muted === 'true';
+      jumpPlayerTo(card.querySelector('.media-box'), startSec, endSec, mute);
       return;
     }
   }
@@ -2695,6 +2777,132 @@ document.getElementById('content').addEventListener('change', (e) => {
     if (dirtyPill) dirtyPill.classList.remove('hidden');
   }
 });
+
+// ---------------- YOUTUBE-STYLE SMOOTH SCRUBBER & 0.9s FRAME HOLD PREVIEW ----------------
+(function setupSmoothTimelineScrubber() {
+  let dragStartX = 0;
+  let dragMoved = false;
+  let blockIdxDown = null;
+  let activeTrack = null;
+
+  function computeScrub(track, clientX) {
+    const rect = track.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const max = studioDraft?.item ? getStudioTimelineMax(studioDraft.item) : 60;
+    const sec = Math.max(0, Math.round(pct * max));
+    return { pct, max, sec };
+  }
+
+  function renderScrubVisuals(track, clientX, showFramePrompt = true) {
+    const { pct, max, sec } = computeScrub(track, clientX);
+    scrubLastSec = sec;
+    const pctStr = `${(pct * 100).toFixed(2)}%`;
+
+    const head = document.getElementById('studioPlayhead');
+    const knob = document.getElementById('studioTimelineKnob');
+    const fill = document.getElementById('studioTimelineFill');
+    const lbl = document.getElementById('studioClockLabel');
+    const card = document.getElementById('scrubPreviewCard');
+    const timeEl = document.getElementById('scrubPreviewTime');
+    const hintEl = document.getElementById('scrubPreviewHint');
+
+    if (head) head.style.left = pctStr;
+    if (knob) knob.style.left = pctStr;
+    if (fill) fill.style.width = pctStr;
+    if (isScrubbingTimeline && lbl) {
+      lbl.textContent = `Scrubbing: ${formatClock(sec)} / ${formatClock(max)}`;
+    }
+    if (card) {
+      card.classList.remove('hidden');
+      const clampedPct = Math.max(13, Math.min(87, pct * 100));
+      card.style.left = `${clampedPct.toFixed(1)}%`;
+    }
+    if (timeEl) timeEl.textContent = formatClock(sec);
+    if (hintEl && showFramePrompt) hintEl.textContent = 'Hold ~0.9s for exact frame...';
+
+    if (scrubHoldTimer) clearTimeout(scrubHoldTimer);
+    scrubHoldTimer = setTimeout(() => {
+      const pVid = document.getElementById('scrubPreviewVideo');
+      if (pVid && pVid.tagName === 'VIDEO') {
+        try { pVid.currentTime = sec; } catch {}
+      }
+      const stageVid = document.getElementById('studioMediaEl');
+      if (stageVid && stageVid.tagName === 'VIDEO') {
+        try { stageVid.currentTime = sec; } catch {}
+      } else if (ytPlayer && ytPlayerReady && typeof ytPlayer.seekTo === 'function') {
+        try {
+          ytPlayer.seekTo(sec, true);
+        } catch {}
+      }
+      const curHint = document.getElementById('scrubPreviewHint');
+      if (curHint) curHint.textContent = `Frame @ ${formatClock(sec)} ✓`;
+    }, 850);
+  }
+
+  document.getElementById('content').addEventListener('pointerdown', (e) => {
+    const track = e.target.closest('#studioTimelineTrack');
+    if (!track || !studioDraft) return;
+    e.preventDefault();
+    activeTrack = track;
+    isScrubbingTimeline = true;
+    dragStartX = e.clientX;
+    dragMoved = false;
+    const blk = e.target.closest('.timeline-block');
+    blockIdxDown = blk ? Number(blk.dataset.spIdx) : null;
+    track.classList.add('scrubbing');
+    try { track.setPointerCapture(e.pointerId); } catch {}
+    renderScrubVisuals(track, e.clientX, true);
+  });
+
+  document.addEventListener('pointermove', (e) => {
+    if (isScrubbingTimeline && activeTrack) {
+      if (Math.abs(e.clientX - dragStartX) > 4) dragMoved = true;
+      renderScrubVisuals(activeTrack, e.clientX, true);
+      return;
+    }
+    const hoverTrack = e.target.closest?.('#studioTimelineTrack');
+    if (hoverTrack && studioDraft) {
+      renderScrubVisuals(hoverTrack, e.clientX, true);
+    }
+  });
+
+  document.getElementById('content').addEventListener('pointerleave', (e) => {
+    if (!isScrubbingTimeline && e.target.id === 'studioTimelineTrack') {
+      if (scrubHoldTimer) clearTimeout(scrubHoldTimer);
+      document.getElementById('scrubPreviewCard')?.classList.add('hidden');
+    }
+  }, true);
+
+  function finishScrub() {
+    if (!isScrubbingTimeline || !activeTrack) return;
+    const track = activeTrack;
+    const wasBlockClick = blockIdxDown !== null && !dragMoved;
+    const targetBlockIdx = blockIdxDown;
+
+    if (scrubHoldTimer) clearTimeout(scrubHoldTimer);
+    isScrubbingTimeline = false;
+    activeTrack = null;
+    blockIdxDown = null;
+    track.classList.remove('scrubbing');
+    document.getElementById('scrubPreviewCard')?.classList.add('hidden');
+
+    if (wasBlockClick && studioDraft?.item?.splices?.[targetBlockIdx]) {
+      syncStudioDraftFromDom();
+      studioDraft.activeSpliceIdx = targetBlockIdx;
+      updateStudioSplicerUi({ rebuildRows: true });
+      const sp = studioDraft.item.splices[targetBlockIdx];
+      const mute = Boolean(sp.muteAudio) || (studioDraft.item.fxTags || []).includes('mute_original_audio');
+      jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end, mute);
+      showToast(`▶ Playing Splice #${targetBlockIdx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})${sp.muteAudio ? ' 🔇' : ''}`);
+    } else {
+      jumpPlayerTo(document.getElementById('studioPlayerFrame'), scrubLastSec, null);
+      showToast(`Seeked to ${formatClock(scrubLastSec)}`);
+    }
+  }
+
+  document.addEventListener('pointerup', finishScrub);
+  document.addEventListener('pointercancel', finishScrub);
+})();
 
 async function loadState(skipIntroRender = false) {
   const res = await fetch('/api/state');

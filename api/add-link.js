@@ -154,10 +154,11 @@ export default async function handler(req, res) {
           start: Math.max(0, Number(s.start || 0)),
           end: Math.max(Number(s.start || 0) + 1, Number(s.end || 15)),
           role: String(s.role || 'main'),
+          muteAudio: Boolean(s.muteAudio),
           note: String(s.note || '').trim(),
         }))
       : meta.mediaType === 'video'
-      ? [{ id: 'sp_1', start: clipStart, end: clipEnd, role: 'main', note: '' }]
+      ? [{ id: 'sp_1', start: clipStart, end: clipEnd, role: 'main', muteAudio: false, note: '' }]
       : [];
 
     const userComment = String(body.userComment || '').trim();

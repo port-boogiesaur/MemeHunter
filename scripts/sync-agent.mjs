@@ -69,6 +69,7 @@ async function prepareItems(items, outSubdir) {
         const start = Math.max(0, Number(sp.start || 0));
         const end = Math.max(start + 1, Number(sp.end || start + 10));
         const duration = end - start;
+        const muteAudio = Boolean(sp.muteAudio) || (Array.isArray(item.fxTags) && item.fxTags.includes('mute_original_audio'));
         const suffix = splices.length > 1 ? `_splice_${idx + 1}` : '_cut';
         const clipFile = path.join(dir, `${item.id}${suffix}.mp4`);
 
@@ -76,9 +77,10 @@ async function prepareItems(items, outSubdir) {
           const src = item.videoProvider === 'direct_mp4' ? item.mediaUrl : rawVid && fs.existsSync(rawVid) ? rawVid : null;
           if (src) {
             try {
-              execFileSync(FFMPEG, ['-y', '-ss', String(start), '-t', String(duration), '-i', src, '-c:v', 'libx264', '-c:a', 'aac', clipFile], {
-                stdio: 'pipe',
-              });
+              const ffArgs = muteAudio
+                ? ['-y', '-ss', String(start), '-t', String(duration), '-i', src, '-c:v', 'libx264', '-an', clipFile]
+                : ['-y', '-ss', String(start), '-t', String(duration), '-i', src, '-c:v', 'libx264', '-c:a', 'aac', clipFile];
+              execFileSync(FFMPEG, ffArgs, { stdio: 'pipe' });
             } catch {}
           }
         }
@@ -86,6 +88,7 @@ async function prepareItems(items, outSubdir) {
           spliceId: sp.id || `sp_${idx + 1}`,
           start,
           end,
+          muteAudio,
           note: sp.note || '',
           localFile: fs.existsSync(clipFile) ? clipFile : null,
         });
