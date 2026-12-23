@@ -155,10 +155,16 @@ export default async function handler(req, res) {
           end: Math.max(Number(s.start || 0) + 1, Number(s.end || 15)),
           role: String(s.role || 'main'),
           muteAudio: Boolean(s.muteAudio),
+          crop: {
+            top: Math.max(0, Math.min(45, Number(s.crop?.top || 0))),
+            right: Math.max(0, Math.min(45, Number(s.crop?.right || 0))),
+            bottom: Math.max(0, Math.min(45, Number(s.crop?.bottom || 0))),
+            left: Math.max(0, Math.min(45, Number(s.crop?.left || 0))),
+          },
           note: String(s.note || '').trim(),
         }))
       : meta.mediaType === 'video'
-      ? [{ id: 'sp_1', start: clipStart, end: clipEnd, role: 'main', muteAudio: false, note: '' }]
+      ? [{ id: 'sp_1', start: clipStart, end: clipEnd, role: 'main', muteAudio: false, crop: { top: 0, right: 0, bottom: 0, left: 0 }, note: '' }]
       : [];
 
     const userComment = String(body.userComment || '').trim();

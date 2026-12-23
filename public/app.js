@@ -695,7 +695,22 @@ function jumpPlayerTo(container, startSec, endSec = null, muteAudio = null) {
   }
 }
 
+function normalizeCropObj(c) {
+  return {
+    top: Math.max(0, Math.min(45, Number(c?.top || 0))),
+    right: Math.max(0, Math.min(45, Number(c?.right || 0))),
+    bottom: Math.max(0, Math.min(45, Number(c?.bottom || 0))),
+    left: Math.max(0, Math.min(45, Number(c?.left || 0))),
+  };
+}
+
+function spliceHasCrop(c) {
+  return Boolean(c && (c.top > 0 || c.right > 0 || c.bottom > 0 || c.left > 0));
+}
+
 function readSplicesFrom(container) {
+  const existing = studioDraft?.item?.splices || [];
+  const isStudio = container && container.id === 'stSplicesList';
   return [...container.querySelectorAll('.splice-row, .studio-splice-row')].map((row, idx) => {
     const start = parseTimeSec(row.querySelector('.sp-start').value);
     const rawEnd = parseTimeSec(row.querySelector('.sp-end').value);
@@ -707,6 +722,7 @@ function readSplicesFrom(container) {
       end,
       role: row.querySelector('.sp-role')?.value || 'main',
       muteAudio: muteBtn ? muteBtn.dataset.muted === 'true' : false,
+      crop: isStudio ? normalizeCropObj(existing[idx]?.crop) : normalizeCropObj(null),
       note: row.querySelector('.sp-note')?.value.trim() || '',
     };
   });
@@ -750,9 +766,10 @@ function normalizeItemForStudio(item) {
             end: Math.max(Number(s.start || 0) + 1, Number(s.end || 15)),
             role: s.role || 'main',
             muteAudio: Boolean(s.muteAudio),
+            crop: normalizeCropObj(s.crop),
             note: s.note || '',
           }))
-        : [{ id: 'sp_1', start: Number(clone.clipStart || 0), end: Number(clone.clipEnd || 15), role: 'main', muteAudio: false, note: '' }];
+        : [{ id: 'sp_1', start: Number(clone.clipStart || 0), end: Number(clone.clipEnd || 15), role: 'main', muteAudio: false, crop: normalizeCropObj(null), note: '' }];
   } else {
     clone.splices = Array.isArray(clone.splices) ? clone.splices : [];
   }
@@ -903,7 +920,7 @@ function buildStudioTimelineBlocksHtml(it) {
       <div class="scrub-preview-thumb">${previewMedia}</div>
       <div class="scrub-preview-meta">
         <span id="scrubPreviewTime">0:00</span>
-        <span class="scrub-preview-hint" id="scrubPreviewHint">Hold 0.9s for frame</span>
+        <span class="scrub-preview-hint" id="scrubPreviewHint">Instant scrub</span>
       </div>
     </div>`;
 }
@@ -911,8 +928,65 @@ function buildStudioTimelineBlocksHtml(it) {
 function buildStudioTimelinePillsHtml(it) {
   if (it.mediaType !== 'video') return '';
   return (it.splices || [])
-    .map((sp, i) => `<button type="button" class="timeline-pill ${i === studioDraft.activeSpliceIdx ? 'active-pill' : ''}" data-sp-idx="${i}">#${i + 1} ${esc(formatClock(sp.start))}–${esc(formatClock(sp.end))}${sp.muteAudio ? ' 🔇' : ''}</button>`)
+    .map((sp, i) => `<button type="button" class="timeline-pill ${i === studioDraft.activeSpliceIdx ? 'active-pill' : ''}" data-sp-idx="${i}">#${i + 1} ${esc(formatClock(sp.start))}–${esc(formatClock(sp.end))}${sp.muteAudio ? ' 🔇' : ''}${spliceHasCrop(sp.crop) ? ' ✂️' : ''}</button>`)
     .join('');
+}
+
+function buildCropOverlayHtml(sp, applyClip = false) {
+  const c = normalizeCropObj(sp?.crop);
+  const hasCrop = spliceHasCrop(c);
+  if (applyClip && hasCrop) return '';
+  const showCls = hasCrop ? '' : 'hidden';
+  return `
+    <div id="stCropOverlay" class="crop-mask-overlay ${showCls}">
+      <div class="crop-shade crop-shade-top" style="height:${c.top}%"></div>
+      <div class="crop-shade crop-shade-bottom" style="height:${c.bottom}%"></div>
+      <div class="crop-shade crop-shade-left" style="top:${c.top}%;bottom:${c.bottom}%;width:${c.left}%"></div>
+      <div class="crop-shade crop-shade-right" style="top:${c.top}%;bottom:${c.bottom}%;width:${c.right}%"></div>
+      <div class="crop-keep-box" style="top:${c.top}%;bottom:${c.bottom}%;left:${c.left}%;right:${c.right}%"></div>
+    </div>`;
+}
+
+function updateStudioCropUi() {
+  if (!studioDraft) return;
+  const it = studioDraft.item;
+  const sp = it.splices?.[studioDraft.activeSpliceIdx];
+  const c = normalizeCropObj(sp?.crop);
+  const hasCrop = spliceHasCrop(c);
+  const applyTrim = Boolean(studioDraft.cropPreviewTrim);
+
+  // Sync sliders & value labels in Clip tab
+  const panel = document.getElementById('stCropBoxPanel');
+  if (panel) {
+    const titleNum = panel.querySelector('#stCropSpliceNum');
+    if (titleNum) titleNum.textContent = `#${studioDraft.activeSpliceIdx + 1}`;
+    for (const side of ['top', 'bottom', 'left', 'right']) {
+      const inp = panel.querySelector(`.st-crop-slider[data-side="${side}"]`);
+      const lbl = panel.querySelector(`.st-crop-val[data-side="${side}"]`);
+      if (inp && Number(inp.value) !== c[side]) inp.value = String(c[side]);
+      if (lbl) lbl.textContent = `${c[side]}%`;
+    }
+  }
+
+  // Update visual stage overlay & clip-path trim preview
+  const mediaEl = document.getElementById('studioMediaEl');
+  if (mediaEl) {
+    mediaEl.style.clipPath = applyTrim && hasCrop ? `inset(${c.top}% ${c.right}% ${c.bottom}% ${c.left}%)` : '';
+  }
+  const ov = document.getElementById('stCropOverlay');
+  if (ov) {
+    ov.classList.toggle('hidden', !hasCrop || applyTrim);
+    const t = ov.querySelector('.crop-shade-top');
+    const b = ov.querySelector('.crop-shade-bottom');
+    const l = ov.querySelector('.crop-shade-left');
+    const r = ov.querySelector('.crop-shade-right');
+    const k = ov.querySelector('.crop-keep-box');
+    if (t) t.style.height = `${c.top}%`;
+    if (b) b.style.height = `${c.bottom}%`;
+    if (l) { l.style.top = `${c.top}%`; l.style.bottom = `${c.bottom}%`; l.style.width = `${c.left}%`; }
+    if (r) { r.style.top = `${c.top}%`; r.style.bottom = `${c.bottom}%`; r.style.width = `${c.right}%`; }
+    if (k) { k.style.top = `${c.top}%`; k.style.bottom = `${c.bottom}%`; k.style.left = `${c.left}%`; k.style.right = `${c.right}%`; }
+  }
 }
 
 function buildStudioSpliceRowsHtml(it) {
@@ -986,6 +1060,7 @@ function updateStudioSplicerUi({ rebuildRows = true } = {}) {
   }
   const dirtyPill = document.getElementById('stUnsavedPill');
   if (dirtyPill) dirtyPill.classList.toggle('hidden', !studioDraft.dirty);
+  updateStudioCropUi();
 }
 
 function updateStudioLinesUi() {
@@ -1093,8 +1168,11 @@ function renderStudioTab() {
                     <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'top' ? 'active' : ''}" data-crop="top">Top Setup</button>
                     <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'bottom' ? 'active' : ''}" data-crop="bottom">Bottom Punch</button>
                   </div>`
-                : `<div class="seg-group" title="Preview Speed">
-                    ${[0.75, 1, 1.25, 1.5, 2].map((r) => `<button type="button" class="seg-btn st-rate ${studioDraft.playbackRate === r ? 'active' : ''}" data-rate="${r}">${r}x</button>`).join('')}
+                : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                    <div class="seg-group" title="Preview Speed">
+                      ${[0.75, 1, 1.25, 1.5, 2].map((r) => `<button type="button" class="seg-btn st-rate ${studioDraft.playbackRate === r ? 'active' : ''}" data-rate="${r}">${r}x</button>`).join('')}
+                    </div>
+                    <button type="button" id="stCropPreviewTrimBtn" class="btn btn-sm ${studioDraft.cropPreviewTrim ? 'btn-primary' : ''}" title="Toggle live cropped watermark removal preview">✂️ ${studioDraft.cropPreviewTrim ? 'Cropped View On' : 'Preview Crop'}</button>
                   </div>`
             }
           </div>
@@ -1110,6 +1188,7 @@ function renderStudioTab() {
                 <div class="safe-zone-top"></div>
                 <div class="safe-zone-bottom"></div>
               </div>
+              ${buildCropOverlayHtml(it.splices?.[studioDraft.activeSpliceIdx], studioDraft.cropPreviewTrim)}
               <div id="stCutawayBadge" class="cutaway-pip-badge ${!it.reactionCutaway || it.reactionCutaway === 'none' ? 'hidden' : ''}">Cutaway: ${esc(it.reactionCutaway)} (${esc(it.cutawayPlacement)})</div>
             </div>
           </div>
@@ -1176,10 +1255,31 @@ function renderStudioTab() {
               it.mediaType === 'video'
                 ? `<div class="splices-section" style="margin-top:8px">
                     <div class="section-head">
-                      <span>✂️ Multi-Splice Cut List (click # to target Mark In/Out)</span>
+                      <span>✂️ Multi-Splice Cut List (click # to target Mark In/Out &amp; Crop)</span>
                       <button type="button" id="stAddSpliceBtn" class="btn btn-sm">+ Add Splice</button>
                     </div>
                     <div id="stSplicesList" class="splices-list">${spliceRowsHtml}</div>
+                  </div>
+                  <div class="cropper-panel" id="stCropBoxPanel">
+                    <div class="section-head" style="margin-bottom:2px">
+                      <span>🖼️ Crop Active Splice <b id="stCropSpliceNum">#${studioDraft.activeSpliceIdx + 1}</b> (Remove Watermarks / Unwanted Edges)</span>
+                    </div>
+                    <div class="crop-presets">
+                      <button type="button" class="btn btn-sm st-crop-preset" data-top="0" data-bottom="0" data-left="0" data-right="0">Full (0%)</button>
+                      <button type="button" class="btn btn-sm st-crop-preset" data-top="12" data-bottom="16" data-left="0" data-right="0">No TikTok/Reels WM</button>
+                      <button type="button" class="btn btn-sm st-crop-preset" data-top="14" data-bottom="0" data-left="0" data-right="0">Cut Top 14%</button>
+                      <button type="button" class="btn btn-sm st-crop-preset" data-top="0" data-bottom="16" data-left="0" data-right="0">Cut Bottom 16%</button>
+                      <button type="button" class="btn btn-sm st-crop-preset" data-top="0" data-bottom="0" data-left="12" data-right="12">Trim Sides 12%</button>
+                    </div>
+                    <div class="crop-sliders">
+                      ${['top', 'bottom', 'left', 'right'].map((side) => {
+                        const val = normalizeCropObj(it.splices?.[studioDraft.activeSpliceIdx]?.crop)[side];
+                        return `<label class="crop-slider-row">
+                          <span style="display:flex;justify-content:space-between"><span>Trim ${side.toUpperCase()}</span><span class="st-crop-val" data-side="${side}">${val}%</span></span>
+                          <input type="range" class="st-crop-slider" data-side="${side}" min="0" max="42" step="1" value="${val}" />
+                        </label>`;
+                      }).join('')}
+                    </div>
                   </div>`
                 : `<div class="panel" style="margin-top:8px;margin-bottom:0">
                     <h3 style="margin:0 0 6px;font-size:0.9rem">Image Crop &amp; Reveal Framing</h3>
@@ -2737,13 +2837,52 @@ document.getElementById('content').addEventListener('click', async (e) => {
   }
 });
 
-// Live sync when editing splice inputs or switching studio media type
+// Live sync when editing splice inputs, crop sliders, or switching studio media type
 document.getElementById('content').addEventListener('input', (e) => {
   if (!studioDraft || !e.target.closest('#studioShell')) return;
   if (e.target.closest('#stSplicesList')) {
     syncStudioDraftFromDom();
     studioDraft.dirty = true;
     updateStudioSplicerUi({ rebuildRows: false });
+    return;
+  }
+  if (e.target.classList.contains('st-crop-slider')) {
+    const sp = studioDraft.item.splices?.[studioDraft.activeSpliceIdx];
+    if (!sp) return;
+    sp.crop = normalizeCropObj(sp.crop);
+    sp.crop[e.target.dataset.side] = Number(e.target.value || 0);
+    studioDraft.dirty = true;
+    updateStudioCropUi();
+    const pills = document.getElementById('studioTimelinePills');
+    if (pills) pills.innerHTML = buildStudioTimelinePillsHtml(studioDraft.item);
+    document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+  }
+});
+
+document.getElementById('content').addEventListener('click', (e) => {
+  if (!studioDraft || !e.target.closest('#studioShell')) return;
+  if (e.target.id === 'stCropPreviewTrimBtn') {
+    studioDraft.cropPreviewTrim = !studioDraft.cropPreviewTrim;
+    e.target.classList.toggle('btn-primary', studioDraft.cropPreviewTrim);
+    e.target.textContent = studioDraft.cropPreviewTrim ? '✂️ Cropped View On' : '✂️ Preview Crop';
+    updateStudioCropUi();
+    return;
+  }
+  if (e.target.classList.contains('st-crop-preset')) {
+    const sp = studioDraft.item.splices?.[studioDraft.activeSpliceIdx];
+    if (!sp) return;
+    sp.crop = {
+      top: Number(e.target.dataset.top || 0),
+      bottom: Number(e.target.dataset.bottom || 0),
+      left: Number(e.target.dataset.left || 0),
+      right: Number(e.target.dataset.right || 0),
+    };
+    studioDraft.dirty = true;
+    updateStudioCropUi();
+    const pills = document.getElementById('studioTimelinePills');
+    if (pills) pills.innerHTML = buildStudioTimelinePillsHtml(studioDraft.item);
+    document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+    showToast(`Applied crop to Splice #${studioDraft.activeSpliceIdx + 1} ✓`);
   }
 });
 
@@ -2778,12 +2917,14 @@ document.getElementById('content').addEventListener('change', (e) => {
   }
 });
 
-// ---------------- YOUTUBE-STYLE SMOOTH SCRUBBER & 0.9s FRAME HOLD PREVIEW ----------------
+// ---------------- YOUTUBE-STYLE INSTANT SCRUBBER (PAUSES ON HOLD) ----------------
 (function setupSmoothTimelineScrubber() {
   let dragStartX = 0;
   let dragMoved = false;
   let blockIdxDown = null;
   let activeTrack = null;
+  let wasPlayingBeforeScrub = false;
+  let lastInstantSeekAt = 0;
 
   function computeScrub(track, clientX) {
     const rect = track.getBoundingClientRect();
@@ -2793,7 +2934,23 @@ document.getElementById('content').addEventListener('change', (e) => {
     return { pct, max, sec };
   }
 
-  function renderScrubVisuals(track, clientX, showFramePrompt = true) {
+  function applyInstantSeek(sec) {
+    const pVid = document.getElementById('scrubPreviewVideo');
+    if (pVid && pVid.tagName === 'VIDEO') {
+      try { pVid.currentTime = sec; } catch {}
+    }
+    const stageVid = document.getElementById('studioMediaEl');
+    if (stageVid && stageVid.tagName === 'VIDEO') {
+      try { stageVid.currentTime = sec; } catch {}
+    } else if (ytPlayer && ytPlayerReady && typeof ytPlayer.seekTo === 'function') {
+      try {
+        ytPlayer.seekTo(sec, true);
+        if (isScrubbingTimeline) ytPlayer.pauseVideo?.();
+      } catch {}
+    }
+  }
+
+  function renderScrubVisuals(track, clientX, immediateSeek = false) {
     const { pct, max, sec } = computeScrub(track, clientX);
     scrubLastSec = sec;
     const pctStr = `${(pct * 100).toFixed(2)}%`;
@@ -2810,7 +2967,7 @@ document.getElementById('content').addEventListener('change', (e) => {
     if (knob) knob.style.left = pctStr;
     if (fill) fill.style.width = pctStr;
     if (isScrubbingTimeline && lbl) {
-      lbl.textContent = `Scrubbing: ${formatClock(sec)} / ${formatClock(max)}`;
+      lbl.textContent = `Paused @ ${formatClock(sec)} / ${formatClock(max)}`;
     }
     if (card) {
       card.classList.remove('hidden');
@@ -2818,25 +2975,16 @@ document.getElementById('content').addEventListener('change', (e) => {
       card.style.left = `${clampedPct.toFixed(1)}%`;
     }
     if (timeEl) timeEl.textContent = formatClock(sec);
-    if (hintEl && showFramePrompt) hintEl.textContent = 'Hold ~0.9s for exact frame...';
+    if (hintEl) hintEl.textContent = isScrubbingTimeline ? `Paused @ ${formatClock(sec)} ✓` : `Frame @ ${formatClock(sec)}`;
 
-    if (scrubHoldTimer) clearTimeout(scrubHoldTimer);
-    scrubHoldTimer = setTimeout(() => {
-      const pVid = document.getElementById('scrubPreviewVideo');
-      if (pVid && pVid.tagName === 'VIDEO') {
-        try { pVid.currentTime = sec; } catch {}
-      }
-      const stageVid = document.getElementById('studioMediaEl');
-      if (stageVid && stageVid.tagName === 'VIDEO') {
-        try { stageVid.currentTime = sec; } catch {}
-      } else if (ytPlayer && ytPlayerReady && typeof ytPlayer.seekTo === 'function') {
-        try {
-          ytPlayer.seekTo(sec, true);
-        } catch {}
-      }
-      const curHint = document.getElementById('scrubPreviewHint');
-      if (curHint) curHint.textContent = `Frame @ ${formatClock(sec)} ✓`;
-    }, 850);
+    const now = performance.now();
+    if (immediateSeek || now - lastInstantSeekAt >= 55) {
+      lastInstantSeekAt = now;
+      applyInstantSeek(sec);
+    } else {
+      if (scrubHoldTimer) clearTimeout(scrubHoldTimer);
+      scrubHoldTimer = setTimeout(() => applyInstantSeek(sec), 60);
+    }
   }
 
   document.getElementById('content').addEventListener('pointerdown', (e) => {
@@ -2849,6 +2997,21 @@ document.getElementById('content').addEventListener('change', (e) => {
     dragMoved = false;
     const blk = e.target.closest('.timeline-block');
     blockIdxDown = blk ? Number(blk.dataset.spIdx) : null;
+
+    // Pause immediately when holding the slider so video doesn't keep playing
+    wasPlayingBeforeScrub = false;
+    const stageVid = document.getElementById('studioMediaEl');
+    if (stageVid && stageVid.tagName === 'VIDEO') {
+      wasPlayingBeforeScrub = !stageVid.paused;
+      stageVid.pause();
+    } else if (ytPlayer && ytPlayerReady) {
+      try {
+        const st = ytPlayer.getPlayerState?.();
+        wasPlayingBeforeScrub = st === 1 || st === 3;
+        ytPlayer.pauseVideo?.();
+      } catch {}
+    }
+
     track.classList.add('scrubbing');
     try { track.setPointerCapture(e.pointerId); } catch {}
     renderScrubVisuals(track, e.clientX, true);
@@ -2857,12 +3020,29 @@ document.getElementById('content').addEventListener('change', (e) => {
   document.addEventListener('pointermove', (e) => {
     if (isScrubbingTimeline && activeTrack) {
       if (Math.abs(e.clientX - dragStartX) > 4) dragMoved = true;
-      renderScrubVisuals(activeTrack, e.clientX, true);
+      renderScrubVisuals(activeTrack, e.clientX, false);
       return;
     }
     const hoverTrack = e.target.closest?.('#studioTimelineTrack');
     if (hoverTrack && studioDraft) {
-      renderScrubVisuals(hoverTrack, e.clientX, true);
+      const { pct, sec } = computeScrub(hoverTrack, e.clientX);
+      const card = document.getElementById('scrubPreviewCard');
+      const timeEl = document.getElementById('scrubPreviewTime');
+      const hintEl = document.getElementById('scrubPreviewHint');
+      if (card) {
+        card.classList.remove('hidden');
+        card.style.left = `${Math.max(13, Math.min(87, pct * 100)).toFixed(1)}%`;
+      }
+      if (timeEl) timeEl.textContent = formatClock(sec);
+      if (hintEl) hintEl.textContent = 'Drag to scrub';
+      const pVid = document.getElementById('scrubPreviewVideo');
+      if (pVid && pVid.tagName === 'VIDEO') {
+        const now = performance.now();
+        if (now - lastInstantSeekAt >= 80) {
+          lastInstantSeekAt = now;
+          try { pVid.currentTime = sec; } catch {}
+        }
+      }
     }
   });
 
@@ -2878,11 +3058,13 @@ document.getElementById('content').addEventListener('change', (e) => {
     const track = activeTrack;
     const wasBlockClick = blockIdxDown !== null && !dragMoved;
     const targetBlockIdx = blockIdxDown;
+    const resumePlay = wasPlayingBeforeScrub;
 
     if (scrubHoldTimer) clearTimeout(scrubHoldTimer);
     isScrubbingTimeline = false;
     activeTrack = null;
     blockIdxDown = null;
+    wasPlayingBeforeScrub = false;
     track.classList.remove('scrubbing');
     document.getElementById('scrubPreviewCard')?.classList.add('hidden');
 
@@ -2895,8 +3077,13 @@ document.getElementById('content').addEventListener('change', (e) => {
       jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end, mute);
       showToast(`▶ Playing Splice #${targetBlockIdx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})${sp.muteAudio ? ' 🔇' : ''}`);
     } else {
-      jumpPlayerTo(document.getElementById('studioPlayerFrame'), scrubLastSec, null);
-      showToast(`Seeked to ${formatClock(scrubLastSec)}`);
+      applyInstantSeek(scrubLastSec);
+      const stageVid = document.getElementById('studioMediaEl');
+      if (resumePlay) {
+        if (stageVid && stageVid.tagName === 'VIDEO') stageVid.play().catch(() => {});
+        else if (ytPlayer && ytPlayerReady) ytPlayer.playVideo?.();
+      }
+      showToast(`Seeked to ${formatClock(scrubLastSec)}${resumePlay ? '' : ' (Paused)'}`);
     }
   }
 

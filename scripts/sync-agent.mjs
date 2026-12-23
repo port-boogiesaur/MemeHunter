@@ -70,6 +70,13 @@ async function prepareItems(items, outSubdir) {
         const end = Math.max(start + 1, Number(sp.end || start + 10));
         const duration = end - start;
         const muteAudio = Boolean(sp.muteAudio) || (Array.isArray(item.fxTags) && item.fxTags.includes('mute_original_audio'));
+        const crop = {
+          top: Math.max(0, Math.min(45, Number(sp.crop?.top || 0))),
+          right: Math.max(0, Math.min(45, Number(sp.crop?.right || 0))),
+          bottom: Math.max(0, Math.min(45, Number(sp.crop?.bottom || 0))),
+          left: Math.max(0, Math.min(45, Number(sp.crop?.left || 0))),
+        };
+        const hasCrop = crop.top > 0 || crop.right > 0 || crop.bottom > 0 || crop.left > 0;
         const suffix = splices.length > 1 ? `_splice_${idx + 1}` : '_cut';
         const clipFile = path.join(dir, `${item.id}${suffix}.mp4`);
 
@@ -77,9 +84,21 @@ async function prepareItems(items, outSubdir) {
           const src = item.videoProvider === 'direct_mp4' ? item.mediaUrl : rawVid && fs.existsSync(rawVid) ? rawVid : null;
           if (src) {
             try {
-              const ffArgs = muteAudio
-                ? ['-y', '-ss', String(start), '-t', String(duration), '-i', src, '-c:v', 'libx264', '-an', clipFile]
-                : ['-y', '-ss', String(start), '-t', String(duration), '-i', src, '-c:v', 'libx264', '-c:a', 'aac', clipFile];
+              const ffArgs = ['-y', '-ss', String(start), '-t', String(duration), '-i', src];
+              if (hasCrop) {
+                const wFrac = Math.max(0.1, 1 - (crop.left + crop.right) / 100);
+                const hFrac = Math.max(0.1, 1 - (crop.top + crop.bottom) / 100);
+                const xFrac = crop.left / 100;
+                const yFrac = crop.top / 100;
+                ffArgs.push(
+                  '-vf',
+                  `crop=trunc(iw*${wFrac.toFixed(4)}/2)*2:trunc(ih*${hFrac.toFixed(4)}/2)*2:iw*${xFrac.toFixed(4)}:ih*${yFrac.toFixed(4)}`
+                );
+              }
+              ffArgs.push('-c:v', 'libx264');
+              if (muteAudio) ffArgs.push('-an');
+              else ffArgs.push('-c:a', 'aac');
+              ffArgs.push(clipFile);
               execFileSync(FFMPEG, ffArgs, { stdio: 'pipe' });
             } catch {}
           }
@@ -89,6 +108,7 @@ async function prepareItems(items, outSubdir) {
           start,
           end,
           muteAudio,
+          crop,
           note: sp.note || '',
           localFile: fs.existsSync(clipFile) ? clipFile : null,
         });
