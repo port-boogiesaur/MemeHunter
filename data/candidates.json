@@ -1,5 +1,191 @@
 [
   {
+    "id": "yt_d4295b0115",
+    "platform": "youtube",
+    "subsource": "YouTube (1:01:02)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "lUrwtg75apc",
+    "title": "\"Award!\" - Dogshow Divas with Baus Rufo & Macoy Dubs",
+    "mediaUrl": "https://www.youtube.com/watch?v=lUrwtg75apc",
+    "thumbUrl": "https://i.ytimg.com/vi/lUrwtg75apc/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAi8hwWGmJBzwWQYAeKTOzWPFCZIQ",
+    "sourceUrl": "https://www.youtube.com/watch?v=lUrwtg75apc",
+    "score": 1000,
+    "era": "any",
+    "durationSec": 3662,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_dogshow",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "clip_note",
+        "preset": "narrator_deadpan",
+        "text": "\"Award!\" - Dogshow Divas with Baus Rufo & Macoy Dubs"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:06:49.519Z"
+  },
+  {
+    "id": "tt_3d40f1aaf3",
+    "platform": "tiktok",
+    "subsource": "TikTok Video",
+    "mediaType": "video",
+    "videoProvider": "tiktok",
+    "tiktokId": "7467983968722226440",
+    "title": "Humor ng Pinoy sa Dogshow: Pagsasama ng Tawa at Aso",
+    "mediaUrl": "https://www.tiktok.com/@kuyakimi/video/7467983968722226440",
+    "thumbUrl": "",
+    "sourceUrl": "https://www.tiktok.com/@kuyakimi/video/7467983968722226440",
+    "score": 850,
+    "era": "any",
+    "durationSec": 30,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_dogshow",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "clip_note",
+        "preset": "narrator_deadpan",
+        "text": "Humor ng Pinoy sa Dogshow: Pagsasama ng Tawa at Aso"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:06:49.519Z"
+  },
+  {
+    "id": "dm_465a613d43",
+    "platform": "dailymotion",
+    "subsource": "Dailymotion (28m)",
+    "mediaType": "video",
+    "videoProvider": "dailymotion",
+    "dailymotionId": "x9hhf8w",
+    "title": "VIRAL PINOY FUNNY VIDEOS COMPILATION 2025",
+    "mediaUrl": "https://www.dailymotion.com/video/x9hhf8w",
+    "thumbUrl": "https://s1.dmcdn.net/v/YBznm1gwJYxMMD0uI/x480",
+    "sourceUrl": "https://www.dailymotion.com/video/x9hhf8w",
+    "score": 550,
+    "era": "any",
+    "durationSec": 1692,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_dogshow",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "clip_note",
+        "preset": "narrator_deadpan",
+        "text": "VIRAL PINOY FUNNY VIDEOS COMPILATION 2025"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:06:49.519Z"
+  },
+  {
+    "id": "yt_12d1249f6c",
+    "platform": "youtube",
+    "subsource": "YouTube (1:03:20)",
+    "mediaType": "video",
+    "videoProvider": "youtube",
+    "youtubeId": "YwvKCSmSWJ8",
+    "title": "Ang Gulo Namin - Dogshow Divas with Baus Rufo & Macoy Dubs",
+    "mediaUrl": "https://www.youtube.com/watch?v=YwvKCSmSWJ8",
+    "thumbUrl": "https://i.ytimg.com/vi/YwvKCSmSWJ8/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBCkCn1uY770H4T5RCtVocrS94GYg",
+    "sourceUrl": "https://www.youtube.com/watch?v=YwvKCSmSWJ8",
+    "score": 1000,
+    "era": "any",
+    "durationSec": 3800,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_dogshow",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "clip_note",
+        "preset": "narrator_deadpan",
+        "text": "Ang Gulo Namin - Dogshow Divas with Baus Rufo & Macoy Dubs"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:06:49.519Z"
+  },
+  {
+    "id": "tt_b538c46bf4",
+    "platform": "tiktok",
+    "subsource": "TikTok Video",
+    "mediaType": "video",
+    "videoProvider": "tiktok",
+    "tiktokId": "7701658707448302869",
+    "title": "Birthday Surprise: Branding ng Tropa niyo sa Dog Show!",
+    "mediaUrl": "https://www.tiktok.com/@joshmiyuuu/video/7701658707448302869",
+    "thumbUrl": "",
+    "sourceUrl": "https://www.tiktok.com/@joshmiyuuu/video/7701658707448302869",
+    "score": 850,
+    "era": "any",
+    "durationSec": 30,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_dogshow",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "clip_note",
+        "preset": "narrator_deadpan",
+        "text": "Birthday Surprise: Branding ng Tropa niyo sa Dog Show!"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:06:49.519Z"
+  },
+  {
+    "id": "dm_e3661e3dd9",
+    "platform": "dailymotion",
+    "subsource": "Dailymotion (7m)",
+    "mediaType": "video",
+    "videoProvider": "dailymotion",
+    "dailymotionId": "x58gia4",
+    "title": "Funny Pinoy Viral Videos Compilation (April 2016) | www.pinoymovies.asia",
+    "mediaUrl": "https://www.dailymotion.com/video/x58gia4",
+    "thumbUrl": "https://s2.dmcdn.net/v/ItVoC1gqlZhDiXLBv/x480",
+    "sourceUrl": "https://www.dailymotion.com/video/x58gia4",
+    "score": 550,
+    "era": "any",
+    "durationSec": 422,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_dogshow",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "lines": [
+      {
+        "speaker": "clip_note",
+        "preset": "narrator_deadpan",
+        "text": "Funny Pinoy Viral Videos Compilation (April 2016) | www.pinoymovies.asia"
+      }
+    ],
+    "fetchedAt": "2026-12-23T06:06:49.519Z"
+  },
+  {
     "id": "yt_7ce38b65f9",
     "platform": "video",
     "subsource": "YouTube (11:10)",
