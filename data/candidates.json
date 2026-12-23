@@ -1,34 +1,5 @@
 [
   {
-    "id": "bi_8e23cbfd58",
-    "platform": "facebook",
-    "subsource": "web:facebook",
-    "mediaType": "image",
-    "title": "Facebook",
-    "mediaUrl": "https://www.argaam.com/content/images/facebook-logo.png",
-    "thumbUrl": "https://www.argaam.com/content/images/facebook-logo.png",
-    "sourceUrl": "https://www.argaam.com/content/images/facebook-logo.png",
-    "score": 100,
-    "era": "any",
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "crop_reveal",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "Facebook"
-      },
-      {
-        "speaker": "punchline",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T04:15:32.037Z"
-  },
-  {
     "id": "bi_aecfdf4035",
     "platform": "tiktok",
     "subsource": "web:tiktok",
