@@ -1,52 +1,5 @@
 [
   {
-    "id": "link_ad768c7889",
-    "platform": "youtube",
-    "subsource": "Pasted Link (YouTube)",
-    "mediaType": "video",
-    "videoProvider": "youtube",
-    "youtubeId": "9pmZhlMZF4U",
-    "thumbUrl": "https://i.ytimg.com/vi/9pmZhlMZF4U/hqdefault.jpg",
-    "langMode": "en",
-    "editStyle": "caldruki_meme",
-    "addedByLink": true,
-    "title": "__TEST_MULTI_SPLICE_CLEANUP__",
-    "mediaUrl": "https://www.youtube.com/watch?v=9pmZhlMZF4U",
-    "sourceUrl": "https://www.youtube.com/watch?v=9pmZhlMZF4U",
-    "score": 9999,
-    "era": "any",
-    "archetype": "escalating_delusion",
-    "revealMode": "whole_card",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "userComment": "test comment",
-    "clipStart": 2,
-    "clipEnd": 8,
-    "splices": [
-      {
-        "id": "sp_1",
-        "start": 2,
-        "end": 8,
-        "note": "part1"
-      },
-      {
-        "id": "sp_2",
-        "start": 15,
-        "end": 24,
-        "note": "part2"
-      }
-    ],
-    "durationSec": 60,
-    "lines": [
-      {
-        "speaker": "narrator",
-        "preset": "narrator_deadpan",
-        "text": "test line"
-      }
-    ],
-    "fetchedAt": "2026-12-23T07:03:48.770Z"
-  },
-  {
     "id": "yt_194aa62549",
     "platform": "youtube",
     "subsource": "YouTube (7:33)",
