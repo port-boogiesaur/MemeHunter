@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=7" />
+  <link rel="stylesheet" href="/styles.css?v=8" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
@@ -105,47 +105,53 @@
         <span class="banner-sub" id="modeBannerSub">Zero politics · Images + Video fallback across Reddit, Facebook, TikTok, X &amp; Classic Archives</span>
       </div>
 
-      <div class="search-grid">
-        <div class="input-wrap">
-          <input id="queryInput" type="text" placeholder="Search memes (non-political) or drop a keyword..." />
+      <div class="search-quick-mobile">
+        <div class="input-wrap" style="flex:1">
+          <input id="queryInput" type="text" placeholder="Search memes or drop keyword..." />
         </div>
-        <select id="humorSelect">
-          <option value="">All Humors / Free Query</option>
-        </select>
-        <select id="phLangSelect" class="hidden" title="Tagalog / Bisaya Dialect Filter">
-          <option value="mix">Tagalog + Bisaya (Mix)</option>
-          <option value="tagalog">Tagalog Only</option>
-          <option value="bisaya">Bisaya / Cebuano Only</option>
-        </select>
-        <select id="eraSelect">
-          <option value="any">Any Era</option>
-          <option value="classic">Old / Classic (2005–2018)</option>
-          <option value="recent">Fresh / Recent</option>
-        </select>
-        <select id="mediaModeSelect">
-          <option value="images_then_video">Images → Video Fallback</option>
-          <option value="images_only">Images Only</option>
-          <option value="videos_only">Videos Only (Clip Mode)</option>
-        </select>
         <button id="huntBtn" class="btn btn-primary">
           <span id="huntBtnLabel">Hunt Memes</span>
         </button>
+        <button type="button" id="mobileFiltersToggleBtn" class="btn btn-sm mobile-only-btn" aria-expanded="false">⚙️ Filters ▾</button>
       </div>
 
-      <div class="platforms-row" id="platformChips">
-        <label class="chip active" data-p="reddit"><input type="checkbox" value="reddit" checked /> Reddit</label>
-        <label class="chip active" data-p="facebook"><input type="checkbox" value="facebook" checked /> Facebook</label>
-        <label class="chip active" data-p="tiktok"><input type="checkbox" value="tiktok" checked /> TikTok</label>
-        <label class="chip active" data-p="x"><input type="checkbox" value="x" checked /> X / Twitter</label>
-        <label class="chip active" data-p="old_archive"><input type="checkbox" value="old_archive" checked /> Old / Classic Archive</label>
-        <label class="chip" data-p="video"><input type="checkbox" value="video" /> YouTube / Video Clips</label>
-      </div>
+      <div id="collapsibleConsoleBody" class="console-collapsible">
+        <div class="search-grid-filters">
+          <select id="humorSelect">
+            <option value="">All Humors / Free Query</option>
+          </select>
+          <select id="phLangSelect" class="hidden" title="Tagalog / Bisaya Dialect Filter">
+            <option value="mix">Tagalog + Bisaya (Mix)</option>
+            <option value="tagalog">Tagalog Only</option>
+            <option value="bisaya">Bisaya / Cebuano Only</option>
+          </select>
+          <select id="eraSelect">
+            <option value="any">Any Era</option>
+            <option value="classic">Old / Classic (2005–2018)</option>
+            <option value="recent">Fresh / Recent</option>
+          </select>
+          <select id="mediaModeSelect">
+            <option value="images_then_video">Images → Video Fallback</option>
+            <option value="images_only">Images Only</option>
+            <option value="videos_only">Videos Only (Clip Mode)</option>
+          </select>
+        </div>
 
-      <div class="paste-quick-bar">
-        <span class="paste-quick-label">🔗 Drop Link:</span>
-        <input id="quickUrlInput" type="url" placeholder="Paste YouTube / TikTok / Facebook / IG / X / direct MP4 or Image URL..." />
-        <button type="button" id="quickOpenStudioBtn" class="btn btn-primary btn-sm">Open in Studio 🎛️</button>
-        <button type="button" id="quickSaveApprovedBtn" class="btn btn-approve btn-sm">Quick Approve ✓</button>
+        <div class="platforms-row" id="platformChips">
+          <label class="chip active" data-p="reddit"><input type="checkbox" value="reddit" checked /> Reddit</label>
+          <label class="chip active" data-p="facebook"><input type="checkbox" value="facebook" checked /> Facebook</label>
+          <label class="chip active" data-p="tiktok"><input type="checkbox" value="tiktok" checked /> TikTok</label>
+          <label class="chip active" data-p="x"><input type="checkbox" value="x" checked /> X / Twitter</label>
+          <label class="chip active" data-p="old_archive"><input type="checkbox" value="old_archive" checked /> Old / Classic Archive</label>
+          <label class="chip" data-p="video"><input type="checkbox" value="video" /> YouTube / Video Clips</label>
+        </div>
+
+        <div class="paste-quick-bar">
+          <span class="paste-quick-label">🔗 Drop Link:</span>
+          <input id="quickUrlInput" type="url" placeholder="Paste YouTube / TikTok / Facebook / IG / X / direct MP4 or Image URL..." />
+          <button type="button" id="quickOpenStudioBtn" class="btn btn-primary btn-sm">Open in Studio 🎛️</button>
+          <button type="button" id="quickSaveApprovedBtn" class="btn btn-approve btn-sm">Quick Approve ✓</button>
+        </div>
       </div>
 
       <div id="statusBar" class="status-bar">Ready.</div>
@@ -159,6 +165,6 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="/app.js?v=7"></script>
+  <script type="module" src="/app.js?v=8"></script>
 </body>
 </html>
