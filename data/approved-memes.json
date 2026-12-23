@@ -1,43 +1,5 @@
 [
   {
-    "id": "yt_24acaec0f3",
-    "platform": "video",
-    "subsource": "YouTube (5:19)",
-    "mediaType": "video",
-    "videoProvider": "youtube",
-    "youtubeId": "eFrC12q0Kls",
-    "title": "American Politics with the context utterly obliterated",
-    "mediaUrl": "https://www.youtube.com/watch?v=eFrC12q0Kls",
-    "thumbUrl": "https://i.ytimg.com/vi/eFrC12q0Kls/hqdefault.jpg?sqp=-oaymwEcCOADEI4CSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBARn_t02K9V5EoZHm4StlCeS-F9g",
-    "sourceUrl": "https://www.youtube.com/watch?v=eFrC12q0Kls",
-    "score": 1000,
-    "era": "any",
-    "durationSec": 319,
-    "clipStart": 0,
-    "clipEnd": 12,
-    "archetype": "surreal_non_sequitur",
-    "revealMode": "video_clip",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "speaker_1",
-        "preset": "narrator_deadpan",
-        "text": "American Politics with the context utterly obliterated"
-      },
-      {
-        "speaker": "speaker_2",
-        "preset": "squeaky_kid",
-        "text": "Reply or twist..."
-      }
-    ],
-    "fetchedAt": "2026-12-23T05:25:56.839Z",
-    "userComment": "",
-    "langMode": "en",
-    "approvedAt": "2026-12-23T06:55:20.055Z",
-    "status": "approved_for_edit"
-  },
-  {
     "id": "rd_7dcbcfd0b0",
     "platform": "tiktok",
     "subsource": "r/texts",
