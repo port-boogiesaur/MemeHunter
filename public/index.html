@@ -3,30 +3,37 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MemeHunter Studio — EN &amp; Pinoy Video Curation</title>
+  <title>MemeHunter Studio — Video &amp; Meme Curation</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=13" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=14" />
 </head>
 <body>
-  <div class="ambient-bg" aria-hidden="true"></div>
-
-  <!-- CINEMATIC INTRO & EPISODE GATE -->
+  <!-- INTRO & EPISODE GATE -->
   <div id="introOverlay" class="intro-overlay" role="dialog" aria-modal="true" aria-label="Welcome to MemeHunter">
-    <div class="intro-scanlines" aria-hidden="true"></div>
     <div class="intro-stage">
-      <div class="intro-kicker">BRAINROT CURATION ENGINE</div>
-      <h1 class="intro-logo">MEME<span class="intro-logo-accent">HUNTER</span></h1>
-      <p class="intro-tagline">Multi-platform meme scraper, link splicer &amp; episode compiler</p>
+      <div class="intro-brand-row">
+        <svg class="brand-mark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="19" height="19" rx="4" />
+          <polygon points="10,8 16.5,12 10,16" fill="currentColor" stroke="none" />
+        </svg>
+        <span class="intro-kicker">MemeHunter Studio</span>
+      </div>
+      <h1 class="intro-logo">Select workspace</h1>
+      <p class="intro-tagline">Choose a track to resume an active compilation or start a new episode.</p>
 
-      <div class="intro-mode-row" role="group" aria-label="Select Mode">
-        <button type="button" class="mode-btn active" id="introModeEnBtn" data-mode="en">🇺🇸 EN Memes</button>
-        <button type="button" class="mode-btn" id="introModePhBtn" data-mode="ph">🇵🇭 PH Pinoy Vids</button>
+      <div class="intro-mode-row segmented" role="group" aria-label="Select Mode">
+        <button type="button" class="mode-btn active" id="introModeEnBtn" data-mode="en">EN · Global</button>
+        <button type="button" class="mode-btn" id="introModePhBtn" data-mode="ph">PH · Pinoy</button>
       </div>
 
       <div id="introCard" class="intro-card">
-        <div class="intro-loading">Loading episode state...</div>
+        <div class="skeleton-stack">
+          <div class="skeleton sk-line lg"></div>
+          <div class="skeleton sk-line md"></div>
+          <div class="skeleton sk-box"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -34,18 +41,22 @@
   <!-- SAVE CHECKER MODAL -->
   <div id="saveCheckerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="saveCheckerTitle">
     <div class="modal-card">
-      <div class="modal-warn-pill">⚠️ Unsaved Episode Warning</div>
-      <h2 id="saveCheckerTitle">Previous Episode Is Not Saved</h2>
+      <div class="modal-head">
+        <div class="modal-title-group">
+          <svg class="mh-icon modal-icon-warn" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+          <h2 id="saveCheckerTitle">Previous episode is unsaved</h2>
+        </div>
+      </div>
       <p id="saveCheckerDesc" class="modal-desc"></p>
       <div class="modal-summary-preview">
-        <label class="field">Auto-generated Episode Title (editable if saving now):
+        <label class="field">Episode summary title
           <input type="text" id="saveCheckerTitleInput" placeholder="Episode title summary..." />
         </label>
       </div>
       <div class="modal-actions">
-        <button type="button" id="scSaveNowBtn" class="btn btn-approve">Save Now 💾</button>
-        <button type="button" id="scContinueApprovingBtn" class="btn btn-primary">Continue Approving ▶</button>
-        <button type="button" id="scContinueNewBtn" class="btn btn-decline">Continue New Episode (Discard) ↻</button>
+        <button type="button" id="scContinueNewBtn" class="btn btn-danger btn-sm">Discard &amp; Start New</button>
+        <button type="button" id="scContinueApprovingBtn" class="btn btn-sm">Keep Working</button>
+        <button type="button" id="scSaveNowBtn" class="btn btn-primary btn-sm">Save &amp; Start New</button>
       </div>
     </div>
   </div>
@@ -54,24 +65,30 @@
   <div id="cmdPaletteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Command Palette">
     <div class="cmd-card">
       <div class="cmd-input-row">
-        <span class="cmd-icon">⌘</span>
-        <input id="cmdPaletteInput" type="text" placeholder="Type any action, view, preset, or episode..." autocomplete="off" />
-        <span class="kbd-key">ESC</span>
+        <svg class="cmd-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="cmdPaletteInput" type="text" placeholder="Search actions, views, presets, or episodes..." autocomplete="off" />
+        <kbd class="kbd-key">ESC</kbd>
       </div>
-      <div id="cmdPaletteList" class="cmd-list"></div>
+      <div id="cmdPaletteList" class="cmd-list" role="listbox"></div>
     </div>
   </div>
 
   <!-- PRE-EXPORT CHECKLIST MODAL -->
   <div id="preExportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Pre-Export Checklist">
     <div class="modal-card">
-      <div class="modal-warn-pill" style="color:var(--accent);background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.4)">PRE-EXPORT VALIDATION</div>
-      <h2 id="preExportTitle" style="margin:0 0 8px">Episode Export Check</h2>
+      <div class="modal-head">
+        <div class="modal-title-group">
+          <svg class="mh-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+          <h2 id="preExportTitle">Episode Export Check</h2>
+        </div>
+        <button type="button" id="preExportCancelBtn" class="icon-btn" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
       <div id="preExportList" class="preexport-list"></div>
-      <div class="modal-actions" style="margin-top:16px">
-        <button type="button" id="preExportCancelBtn" class="btn btn-sm">Cancel</button>
-        <button type="button" id="preExportBriefBtn" class="btn btn-sm">📋 Copy Edit Brief</button>
-        <button type="button" id="preExportConfirmBtn" class="btn btn-approve btn-sm">Export Episode JSON ↓</button>
+      <div class="modal-actions">
+        <button type="button" id="preExportBriefBtn" class="btn btn-sm">Copy Markdown Brief</button>
+        <button type="button" id="preExportConfirmBtn" class="btn btn-primary btn-sm">Export JSON</button>
       </div>
     </div>
   </div>
@@ -79,61 +96,74 @@
   <!-- EPISODE TEMPLATE PICKER MODAL -->
   <div id="templateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Episode Template Picker">
     <div class="modal-card">
-      <div class="modal-warn-pill" style="color:var(--accent);background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.4)">EPISODE STRUCTURE</div>
-      <h2 style="margin:0 0 6px">Apply Episode Template</h2>
-      <p class="modal-desc">Guide this episode's pacing using standard role slots (Hook, Setup, Main, Reaction, Punchline).</p>
-      <div id="templateList" class="template-list"></div>
-      <div class="modal-actions" style="margin-top:14px">
-        <button type="button" id="templateCloseBtn" class="btn btn-sm">Close</button>
+      <div class="modal-head">
+        <div class="modal-title-group">
+          <svg class="mh-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="7" x="3" y="3" rx="1"/><rect width="9" height="7" x="3" y="14" rx="1"/><rect width="5" height="7" x="16" y="14" rx="1"/></svg>
+          <h2>Episode Templates</h2>
+        </div>
+        <button type="button" id="templateCloseBtn" class="icon-btn" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
+      <p class="modal-desc">Assign pacing slots (Hook, Setup, Main, Cutaway, Punchline) across your episode clips.</p>
+      <div id="templateList" class="template-list"></div>
     </div>
   </div>
 
   <!-- VERSION HISTORY / AUTOSAVE SNAPSHOTS MODAL -->
   <div id="versionHistoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Episode Version History">
     <div class="modal-card">
-      <div class="modal-warn-pill" style="color:#c4b5fd;background:rgba(139,92,246,0.16);border-color:rgba(139,92,246,0.4)">VERSION HISTORY</div>
-      <h2 id="vhTitle" style="margin:0 0 6px">Episode Snapshots</h2>
-      <p class="modal-desc">Restore any saved checkpoint if you want to roll back splice or clip changes.</p>
+      <div class="modal-head">
+        <div class="modal-title-group">
+          <svg class="mh-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          <h2 id="vhTitle">Episode Snapshots</h2>
+        </div>
+        <button type="button" id="vhCloseBtn" class="icon-btn" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <p class="modal-desc">Restore a saved checkpoint to roll back splice, crop, or clip list edits.</p>
       <div id="vhList" class="vh-list"></div>
-      <div class="modal-actions" style="margin-top:14px">
+      <div class="modal-actions">
         <button type="button" id="vhSaveSnapBtn" class="btn btn-primary btn-sm">Save Checkpoint Now</button>
-        <button type="button" id="vhCloseBtn" class="btn btn-sm">Close</button>
       </div>
     </div>
   </div>
 
   <!-- KEYBOARD SHORTCUTS & QUICK HELP MODAL -->
   <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
-    <div class="modal-card">
-      <div class="modal-warn-pill" style="color:var(--accent);background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.4)">QUICK GUIDE &amp; SHORTCUTS</div>
-      <h2 id="helpModalTitle" style="margin:0 0 8px">Keyboard Shortcuts &amp; Workspace Map</h2>
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <div class="modal-title-group">
+          <svg class="mh-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+          <h2 id="helpModalTitle">Shortcuts &amp; Workspace Reference</h2>
+        </div>
+        <button type="button" id="helpCloseBtn" class="icon-btn" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
       <div class="help-grid">
         <div class="help-block">
           <h3>Keyboard Shortcuts</h3>
           <div class="help-row"><span>Command Palette</span><span><kbd class="kbd-key">Ctrl</kbd>+<kbd class="kbd-key">K</kbd></span></div>
           <div class="help-row"><span>Next / Previous Clip</span><span><kbd class="kbd-key">J</kbd> / <kbd class="kbd-key">K</kbd></span></div>
           <div class="help-row"><span>Approve into Episode</span><span><kbd class="kbd-key">A</kbd></span></div>
-          <div class="help-row"><span>Decline Clip</span><span><kbd class="kbd-key">D</kbd></span></div>
-          <div class="help-row"><span>Star / Favorite</span><span><kbd class="kbd-key">F</kbd></span></div>
+          <div class="help-row"><span>Decline Candidate</span><span><kbd class="kbd-key">D</kbd></span></div>
+          <div class="help-row"><span>Toggle Favorite</span><span><kbd class="kbd-key">F</kbd></span></div>
           <div class="help-row"><span>Open in Studio</span><span><kbd class="kbd-key">S</kbd></span></div>
-          <div class="help-row"><span>Toggle Shortcuts Help</span><span><kbd class="kbd-key">?</kbd></span></div>
-          <div class="help-row"><span>Close Modal / Palette</span><span><kbd class="kbd-key">Esc</kbd></span></div>
+          <div class="help-row"><span>Toggle Shortcuts</span><span><kbd class="kbd-key">?</kbd></span></div>
+          <div class="help-row"><span>Close Dialog</span><span><kbd class="kbd-key">Esc</kbd></span></div>
         </div>
         <div class="help-block">
-          <h3>What Each Tab Does</h3>
-          <div class="help-tip"><b>🏠 Home:</b> Your daily cockpit — next actions, quick hunt/link drop, and recent episodes.</div>
-          <div class="help-tip"><b>🔎 Queue:</b> Hunt candidates across platforms, batch-triage, or launch <b>⚡ Rapid Review</b>.</div>
-          <div class="help-tip"><b>📦 Episode:</b> Clips staged for the current Episode, health checklist, templates &amp; export.</div>
-          <div class="help-tip"><b>⭐ Favorites:</b> Keepers saved for later (does not clutter the current episode).</div>
-          <div class="help-tip"><b>🎛️ Studio:</b> Splice video cuts, crop watermarks, draw lasso masks &amp; script TTS lines.</div>
-          <div class="help-tip"><b>🎬 Episodes:</b> Saved episode archive — load, rename, or export any episode.</div>
-          <div class="help-tip"><b>📚 Library:</b> Search across all buckets + Declined archive recovery.</div>
-          <div class="help-tip"><b>🧠 Brain:</b> Teach MemeHunter humor styles, slang, and filters for EN or PH.</div>
+          <h3>Workspace Guide</h3>
+          <div class="help-tip"><b>Home:</b> Command center for next actions, quick search/URL paste, and recent episodes.</div>
+          <div class="help-tip"><b>Queue:</b> Search across platforms, filter with presets, batch-triage, or launch Rapid Review.</div>
+          <div class="help-tip"><b>Episode Pack:</b> Clips staged in the active episode, health readiness, templates, and JSON export.</div>
+          <div class="help-tip"><b>Favorites:</b> Saved keepers decoupled from any episode until you assign them.</div>
+          <div class="help-tip"><b>Studio:</b> Timeline splicer, edge cropper, lasso watermark mask, FX, and voiceover script.</div>
+          <div class="help-tip"><b>Episodes &amp; Library:</b> Manage archived episodes, search every clip, and recover declined items.</div>
+          <div class="help-tip"><b>Humor Brain:</b> Manage search rules, dialects, and submit style requests to the agent.</div>
         </div>
-      </div>
-      <div class="modal-actions" style="margin-top:14px">
-        <button type="button" id="helpCloseBtn" class="btn btn-primary btn-sm">Got It</button>
       </div>
     </div>
   </div>
@@ -143,7 +173,9 @@
     <div class="lightbox-card">
       <div class="lightbox-head">
         <span id="lightboxTitle" class="lightbox-title">Preview</span>
-        <button type="button" id="lightboxCloseBtn" class="btn btn-sm" aria-label="Close preview">✕ Close</button>
+        <button type="button" id="lightboxCloseBtn" class="icon-btn" aria-label="Close preview">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="lightbox-body">
         <img id="lightboxImg" src="" alt="" />
@@ -151,141 +183,234 @@
     </div>
   </div>
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand-group">
-        <button type="button" class="brand brand-home-btn" id="brandIntroBtn" title="Show Intro / Episode Switcher">
-          <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="none" stroke="currentColor" stroke-width="2" />
-            <polygon points="10,7.5 17,12 10,16.5" fill="currentColor" />
+  <!-- APPLICATION SHELL -->
+  <div class="app-shell">
+    <div class="sidebar-backdrop hidden" id="sidebarBackdrop"></div>
+
+    <aside class="app-sidebar" id="appSidebar" aria-label="Primary Sidebar">
+      <div class="sidebar-head">
+        <button type="button" class="brand brand-home-btn" id="brandIntroBtn" title="Switch Episode or Intro">
+          <svg class="brand-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="19" height="19" rx="4" />
+            <polygon points="10,8 16.5,12 10,16" fill="currentColor" stroke="none" />
           </svg>
-          <span>MEME<span class="brand-accent">HUNTER</span></span>
+          <span>MemeHunter</span>
         </button>
-        <div class="mode-switch" role="group" aria-label="Humor Universe">
-          <button type="button" class="mode-btn active" id="modeEnBtn" data-mode="en">
-            <span>🇺🇸</span> EN Memes
-          </button>
-          <button type="button" class="mode-btn" id="modePhBtn" data-mode="ph">
-            <span>🇵🇭</span> PH Pinoy Vids
-          </button>
-        </div>
-        <button type="button" id="cmdPaletteBtn" class="btn-cmd-trigger" title="Open Command Palette (Ctrl+K)" aria-label="Open Command Palette">
-          <span>⌘K</span><span class="cmd-trigger-lbl">Commands</span>
+        <button type="button" id="sidebarCloseBtn" class="icon-btn mobile-only-ctrl" aria-label="Close Menu">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
-        <button type="button" id="helpBtn" class="btn-cmd-trigger" title="Keyboard Shortcuts &amp; Guide (?)" aria-label="Keyboard Shortcuts and Guide">
-          <span>?</span>
-        </button>
-        <span id="storageBadge" class="badge">Connecting...</span>
       </div>
 
-      <nav class="tabs" aria-label="Workspace Sections">
-        <button class="tab active" data-tab="home" id="tabHome" title="Workspace Home &amp; Next Actions">🏠 Home</button>
-        <button class="tab" data-tab="queue" id="tabQueue" title="Hunt &amp; triage incoming candidates">🔎 Queue (0)</button>
-        <button class="tab" data-tab="approved" id="tabApproved" title="Clips compiled into the active Episode">📦 Episode (0)</button>
-        <button class="tab" data-tab="favorites" id="tabFavorites" title="Starred clips kept for future episodes">⭐ Favorites (0)</button>
-        <button class="tab" data-tab="studio" id="tabStudio" title="Cut splices, crop, lasso watermarks &amp; script TTS">🎛️ Studio</button>
-        <button class="tab" data-tab="episodes" id="tabEpisodes" title="Saved &amp; draft episodes archive">🎬 Episodes (0)</button>
-        <button class="tab" data-tab="library" id="tabLibrary" title="Search everything &amp; browse declined archive">📚 Library</button>
-        <button class="tab" data-tab="humors" id="tabHumors" title="Teach MemeHunter humor styles &amp; rules">🧠 Brain</button>
-        <span id="tabReview" class="hidden" aria-hidden="true"></span>
-        <span id="tabDeclined" class="hidden" aria-hidden="true">Declined (0)</span>
+      <div class="sidebar-track">
+        <div class="mode-switch segmented" role="group" aria-label="Humor Universe">
+          <button type="button" class="mode-btn active" id="modeEnBtn" data-mode="en">EN · Global</button>
+          <button type="button" class="mode-btn" id="modePhBtn" data-mode="ph">PH · Pinoy</button>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav tabs" aria-label="Workspace Sections">
+        <div class="nav-group-label">Workspace</div>
+        <button class="tab active" data-tab="home" id="tabHome">
+          <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span class="tab-label">Home</span>
+        </button>
+        <button class="tab" data-tab="queue" id="tabQueue">
+          <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+          <span class="tab-label">Hunt &amp; Queue</span>
+          <span class="nav-count" data-count-for="queue">0</span>
+        </button>
+        <button class="tab" data-tab="approved" id="tabApproved">
+          <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
+          <span class="tab-label">Episode Pack</span>
+          <span class="nav-count" data-count-for="approved">0</span>
+        </button>
+        <button class="tab" data-tab="episodes" id="tabEpisodes">
+          <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg>
+          <span class="tab-label">Episodes</span>
+          <span class="nav-count" data-count-for="episodes">0</span>
+        </button>
+
+        <div class="nav-group-label">Curate</div>
+        <button class="tab" data-tab="review" id="tabReview">
+          <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>
+          <span class="tab-label">Rapid Review</span>
+        </button>
+        <button class="tab" data-tab="favorites" id="tabFavorites">
+          <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span class="tab-label">Favorites</span>
+          <span class="nav-count" data-count-for="favorites">0</span>
+        </button>
+        <button class="tab" data-tab="library" id="tabLibrary">
+          <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></svg>
+          <span class="tab-label">Library</span>
+        </button>
+
+        <div class="nav-group-label">Create &amp; Rules</div>
+        <button class="tab" data-tab="studio" id="tabStudio">
+          <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+          <span class="tab-label">Studio</span>
+        </button>
+        <button class="tab" data-tab="humors" id="tabHumors">
+          <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg>
+          <span class="tab-label">Humor Brain</span>
+        </button>
+        <span id="tabDeclined" class="hidden" aria-hidden="true">0</span>
       </nav>
-    </div>
 
-    <!-- ACTIVE EPISODE HUD BAR -->
-    <div class="episode-hud">
-      <div class="episode-hud-inner">
-        <div class="episode-hud-left">
-          <span class="ep-pill" id="epStatusPill">EPISODE 1</span>
-          <span class="ep-name" id="epNameLabel">Episode 1 - Compilation Draft</span>
-          <button type="button" class="btn-icon" id="epEditTitleBtn" title="Rename Episode Summary" aria-label="Rename Episode Summary">✏️</button>
-          <span class="ep-save-state" id="epSaveBadge">Unsaved Draft</span>
-          <span class="ep-stats" id="epStatsLabel">0 clips · 0 splices</span>
-        </div>
-        <div class="episode-hud-actions">
-          <button type="button" class="btn btn-sm" id="epHistoryBtn" title="Version History &amp; Snapshots">🕒 History</button>
-          <button type="button" class="btn btn-approve btn-sm" id="saveEpisodeBtn">Save Episode 💾</button>
-          <button type="button" class="btn btn-sm" id="newEpisodeBtn">+ New Episode</button>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <section class="hero-console" id="heroConsole">
-    <div class="console-card">
-      <div class="mode-banner" id="modeBanner">
-        <span id="modeBannerTitle">Caldruki EN Brainrot Mode</span>
-        <span class="banner-sub" id="modeBannerSub">Zero politics · Images + Video fallback across Reddit, Facebook, TikTok, Instagram, X &amp; Classic Archives</span>
-      </div>
-
-      <div class="search-quick-mobile">
-        <div class="input-wrap" style="flex:1">
-          <input id="queryInput" type="text" placeholder="Search memes or drop keyword..." />
-        </div>
-        <button id="huntBtn" class="btn btn-primary">
-          <span id="huntBtnLabel">Hunt Memes</span>
+      <div class="sidebar-footer">
+        <button type="button" id="cmdPaletteBtn" class="sidebar-util-btn" title="Open Command Palette (Ctrl+K)">
+          <svg class="mh-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>Command Menu</span>
+          <kbd class="kbd-key">⌘K</kbd>
         </button>
-        <button type="button" id="mobileFiltersToggleBtn" class="btn btn-sm" aria-expanded="false">Advanced Filters ▾</button>
-      </div>
-
-      <!-- SAVED & QUICK HUNT PRESETS -->
-      <div class="preset-bar">
-        <div id="presetPillsRow" class="preset-pills"></div>
-        <button type="button" id="savePresetBtn" class="btn btn-sm" title="Save current query &amp; filters as a preset">+ Save Preset</button>
-      </div>
-
-      <div class="paste-quick-bar">
-        <span class="paste-quick-label">🔗 Drop Link:</span>
-        <input id="quickUrlInput" type="url" placeholder="Paste YouTube / TikTok / IG / FB / Reddit / X / MP4 / Image URL..." />
-        <button type="button" id="quickOpenStudioBtn" class="btn btn-sm">Open in Studio 🎛️</button>
-        <button type="button" id="quickSaveApprovedBtn" class="btn btn-sm">Quick Approve ✓</button>
-      </div>
-
-      <div id="collapsibleConsoleBody" class="console-collapsible">
-        <div class="search-grid-filters">
-          <select id="humorSelect">
-            <option value="">All Humors / Free Query</option>
-          </select>
-          <select id="phLangSelect" class="hidden" title="Tagalog / Bisaya Dialect Filter">
-            <option value="mix">Tagalog + Bisaya (Mix)</option>
-            <option value="tagalog">Tagalog Only</option>
-            <option value="bisaya">Bisaya / Cebuano Only</option>
-          </select>
-          <select id="eraSelect">
-            <option value="any">Any Era</option>
-            <option value="classic">Old / Classic (2005–2018)</option>
-            <option value="recent">Fresh / Recent</option>
-          </select>
-          <select id="mediaModeSelect">
-            <option value="images_then_video">Images → Video Fallback</option>
-            <option value="images_only">Images Only</option>
-            <option value="videos_only">Videos Only (Clip Mode)</option>
-          </select>
-        </div>
-
-        <div class="platforms-row" id="platformChips">
-          <label class="chip active" data-p="reddit"><input type="checkbox" value="reddit" checked /> Reddit</label>
-          <label class="chip active" data-p="facebook"><input type="checkbox" value="facebook" checked /> Facebook</label>
-          <label class="chip active" data-p="tiktok"><input type="checkbox" value="tiktok" checked /> TikTok</label>
-          <label class="chip active" data-p="instagram"><input type="checkbox" value="instagram" checked /> Instagram</label>
-          <label class="chip active" data-p="x"><input type="checkbox" value="x" checked /> X / Twitter</label>
-          <label class="chip active" data-p="old_archive"><input type="checkbox" value="old_archive" checked /> Old / Classic Archive</label>
-          <label class="chip" data-p="video"><input type="checkbox" value="video" /> YouTube / Video Clips</label>
+        <button type="button" id="helpBtn" class="sidebar-util-btn" title="Keyboard Shortcuts &amp; Guide (?)">
+          <svg class="mh-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+          <span>Shortcuts &amp; Help</span>
+          <kbd class="kbd-key">?</kbd>
+        </button>
+        <div class="sidebar-status-row">
+          <button type="button" id="storageBadge" class="badge">Connecting...</button>
         </div>
       </div>
+    </aside>
 
-      <div id="statusBar" class="status-bar">Ready.</div>
+    <div class="app-main">
+      <!-- SLIM PROJECT TOPBAR -->
+      <header class="topbar app-topbar">
+        <div class="episode-hud-inner">
+          <div class="episode-hud-left">
+            <button type="button" id="mobileMenuBtn" class="icon-btn mobile-only-ctrl" aria-label="Open Workspace Menu">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+            </button>
+            <span class="ep-pill" id="epStatusPill">EP 01</span>
+            <span class="ep-name" id="epNameLabel">Episode 1 - Compilation Draft</span>
+            <button type="button" class="icon-btn" id="epEditTitleBtn" title="Rename Episode Summary" aria-label="Rename Episode Summary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+            </button>
+            <span class="ep-save-state" id="epSaveBadge">Draft</span>
+            <span class="ep-stats" id="epStatsLabel">0 clips · 0 splices</span>
+          </div>
+          <div class="episode-hud-actions">
+            <button type="button" id="mobileCmdBtn" class="icon-btn mobile-only-ctrl" aria-label="Commands">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </button>
+            <button type="button" class="btn btn-sm" id="epHistoryBtn" title="Version History &amp; Snapshots">History</button>
+            <button type="button" class="btn btn-sm" id="newEpisodeBtn">+ New</button>
+            <button type="button" class="btn btn-primary btn-sm" id="saveEpisodeBtn">Save Episode</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- HUNT CONSOLE (PROGRESSIVE DISCLOSURE, QUEUE CONTEXT) -->
+      <section class="hero-console hidden" id="heroConsole">
+        <div class="console-surface">
+          <div class="hunt-top-meta">
+            <span id="modeBannerTitle">EN · Zero-Politics Memes &amp; Clips</span>
+            <span class="banner-sub" id="modeBannerSub">Images + Video fallback across Reddit, Facebook, TikTok, Instagram, X &amp; Classics</span>
+          </div>
+
+          <div class="search-quick-mobile">
+            <div class="input-with-icon">
+              <svg class="input-lead-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="queryInput" type="text" placeholder="Search memes or drop keyword..." />
+            </div>
+            <button id="huntBtn" class="btn btn-primary btn-md">
+              <span id="huntBtnLabel">Hunt Memes</span>
+            </button>
+            <button type="button" id="mobileFiltersToggleBtn" class="btn btn-sm" aria-expanded="false">Filters</button>
+          </div>
+
+          <div class="preset-bar">
+            <div id="presetPillsRow" class="preset-pills"></div>
+            <button type="button" id="savePresetBtn" class="btn btn-ghost btn-xs" title="Save current search filters as a preset">+ Save Preset</button>
+          </div>
+
+          <div class="paste-quick-bar">
+            <svg class="mh-icon muted-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <input id="quickUrlInput" type="url" placeholder="Paste YouTube, TikTok, Instagram, Facebook, Reddit, X, MP4, or Image URL..." />
+            <button type="button" id="quickOpenStudioBtn" class="btn btn-sm">Inspect in Studio</button>
+            <button type="button" id="quickSaveApprovedBtn" class="btn btn-sm">Quick Add to Episode</button>
+          </div>
+
+          <div id="collapsibleConsoleBody" class="console-collapsible">
+            <div class="search-grid-filters">
+              <label class="field">Humor Style
+                <select id="humorSelect">
+                  <option value="">All Humors / Free Query</option>
+                </select>
+              </label>
+              <label class="field hidden" id="phLangField">Dialect
+                <select id="phLangSelect" class="hidden" title="Tagalog / Bisaya Dialect Filter">
+                  <option value="mix">Tagalog + Bisaya</option>
+                  <option value="tagalog">Tagalog Only</option>
+                  <option value="bisaya">Bisaya / Cebuano Only</option>
+                </select>
+              </label>
+              <label class="field">Era
+                <select id="eraSelect">
+                  <option value="any">Any Era</option>
+                  <option value="classic">Classic (2005–2018)</option>
+                  <option value="recent">Recent</option>
+                </select>
+              </label>
+              <label class="field">Media Mode
+                <select id="mediaModeSelect">
+                  <option value="images_then_video">Images → Video Fallback</option>
+                  <option value="images_only">Images Only</option>
+                  <option value="videos_only">Videos Only</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="platforms-row" id="platformChips">
+              <label class="chip active" data-p="reddit"><input type="checkbox" value="reddit" checked /> Reddit</label>
+              <label class="chip active" data-p="facebook"><input type="checkbox" value="facebook" checked /> Facebook</label>
+              <label class="chip active" data-p="tiktok"><input type="checkbox" value="tiktok" checked /> TikTok</label>
+              <label class="chip active" data-p="instagram"><input type="checkbox" value="instagram" checked /> Instagram</label>
+              <label class="chip active" data-p="x"><input type="checkbox" value="x" checked /> X</label>
+              <label class="chip active" data-p="old_archive"><input type="checkbox" value="old_archive" checked /> Classic Archive</label>
+              <label class="chip" data-p="video"><input type="checkbox" value="video" /> YouTube / Video</label>
+            </div>
+          </div>
+
+          <div id="statusBar" class="status-bar">Ready.</div>
+        </div>
+      </section>
+
+      <main class="container">
+        <div id="cloudWarn" class="alert hidden"></div>
+        <div id="content"></div>
+      </main>
     </div>
-  </section>
+  </div>
 
-  <main class="container">
-    <div id="cloudWarn" class="alert hidden"></div>
-    <div id="content"></div>
-  </main>
+  <!-- MOBILE BOTTOM NAVIGATION -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Mobile Navigation">
+    <button type="button" class="mob-nav-btn active" data-mob-tab="home">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>Home</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mob-tab="queue">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+      <span>Queue</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mob-tab="approved">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
+      <span>Episode</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mob-tab="studio">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+      <span>Studio</span>
+    </button>
+    <button type="button" class="mob-nav-btn" id="mobileMoreBtn">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+      <span>More</span>
+    </button>
+  </nav>
 
   <div id="batchBar" class="batch-bar hidden" role="region" aria-label="Batch Selection Actions"></div>
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="/app.js?v=13"></script>
+  <script type="module" src="/app.js?v=14"></script>
 </body>
 </html>

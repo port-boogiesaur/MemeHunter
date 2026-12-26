@@ -1,3 +1,4 @@
+import { icon } from './modules/icons.js?v=14';
 import {
   COLLECTIONS,
   EPISODE_TEMPLATES,
@@ -8,9 +9,10 @@ import {
   isSourceUnavailable,
   scoreCandidatePotential,
   searchGlobalLibrary,
-} from './modules/intelligence.js?v=13';
+} from './modules/intelligence.js?v=14';
 import {
   buildTagsCollectionsBarHtml,
+  renderEmptyStateHtml,
   renderEpisodeHealthPanel,
   renderFavoritesListInner,
   renderFavoritesView,
@@ -19,7 +21,7 @@ import {
   renderHomeDashboard,
   renderRapidReviewView,
   renderSourceRecoveryHtml,
-} from './modules/workspace-views.js?v=13';
+} from './modules/workspace-views.js?v=14';
 
 const PRESETS = [
   'narrator_deadpan',
@@ -124,6 +126,7 @@ let libBucket = 'all';
 let libTag = '';
 let libCol = '';
 let studioFocusMode = false;
+let listDensity = userPrefs.density === 'compact' ? 'compact' : 'comfortable';
 let snapshotDebounceTimer = null;
 let selectedIds = new Set();
 let openPickerId = '';
@@ -205,25 +208,28 @@ function esc(str) {
 
 function showToast(msg, opts = {}) {
   const wrap = document.getElementById('toastContainer');
+  const isErr = opts.type === 'error' || /\b(error|failed|could not|invalid|unavailable)\b/i.test(String(msg || ''));
   const t = document.createElement('div');
-  t.className = 'toast';
-  const span = document.createElement('span');
-  span.textContent = msg;
-  t.appendChild(span);
+  t.className = isErr ? 'toast is-err' : 'toast';
+  const msgBox = document.createElement('div');
+  msgBox.className = 'toast-msg';
+  msgBox.innerHTML = `${icon(isErr ? 'alertCircle' : 'checkCircle', 15, 'toast-icon')}<span></span>`;
+  msgBox.querySelector('span').textContent = String(msg || '').replace(/\s*[✓✕⚠⭐🪄🎬📦🔎⚡🔊🔇✂️▶↺💾]+/g, '').trim();
+  t.appendChild(msgBox);
 
   const undoFn = opts.onUndo || opts.undo;
   if (typeof undoFn === 'function') {
     const uBtn = document.createElement('button');
     uBtn.type = 'button';
     uBtn.className = 'toast-undo-btn';
-    uBtn.textContent = opts.undoLabel || 'UNDO';
+    uBtn.textContent = opts.undoLabel || 'Undo';
     uBtn.addEventListener('click', async () => {
       uBtn.disabled = true;
       t.remove();
       try {
         await undoFn();
       } catch (err) {
-        showToast(`Undo failed: ${err.message}`);
+        showToast(`Undo failed: ${err.message}`, { type: 'error' });
       }
     });
     t.appendChild(uBtn);
@@ -305,7 +311,7 @@ async function toggleFavoriteItem(item) {
   }
   updateTabCounts();
   render();
-  showToast(wasFav ? 'Removed from Favorites' : 'Added to Favorites ⭐', {
+  showToast(wasFav ? 'Removed from Favorites' : 'Added to Favorites', {
     onUndo: () => toggleFavoriteItem(item),
   });
   enqueueSync(() => callWorkspaceApi({ action: 'toggle_favorite', id: item.id, item }, true));
@@ -403,7 +409,7 @@ function updateSyncBadge() {
     badge.className = 'badge syncing';
     badge.title = 'Saving changes to workspace';
   } else if (syncFailedError) {
-    badge.textContent = '⚠ Save Error · Retry';
+    badge.textContent = 'Save Error · Retry';
     badge.className = 'badge error';
     badge.title = `${syncFailedError} — Click to check / reload state`;
   } else if (state.storageMode === 'github') {
@@ -456,19 +462,27 @@ function updateEpisodeHud() {
   document.getElementById('epNameLabel').textContent = `Episode ${epNum} - ${summary}`;
 
   const saveBadge = document.getElementById('epSaveBadge');
-  saveBadge.textContent = isSaved ? 'Saved ✓' : approved.length || active?.dirty ? 'Unsaved ●' : 'New Draft';
+  saveBadge.textContent = isSaved ? 'Saved' : approved.length || active?.dirty ? 'Unsaved' : 'Draft';
   saveBadge.className = `ep-save-state ${isSaved ? 'saved' : 'unsaved'}`;
 
   document.getElementById('epStatsLabel').textContent = `${approved.length} clip${approved.length === 1 ? '' : 's'} · ${totalSplices} splice${totalSplices === 1 ? '' : 's'}`;
-  document.getElementById('tabEpisodes').textContent = `🎬 Episodes (${(track.savedEpisodes || []).length})`;
+  const epCountEl = document.querySelector('.nav-count[data-count-for="episodes"]');
+  if (epCountEl) epCountEl.textContent = String((track.savedEpisodes || []).length);
 }
 
 function updateTabCounts() {
   const modeFavsCount = (state.workspace?.favorites || []).filter((f) => (f.langMode || 'en') === langMode).length;
-  document.getElementById('tabQueue').textContent = `🔎 Queue (${modeQueue().length})`;
-  document.getElementById('tabApproved').textContent = `📦 Episode (${modeApproved().length})`;
-  document.getElementById('tabFavorites').textContent = `⭐ Favorites (${modeFavsCount})`;
-  document.getElementById('tabDeclined').textContent = `Declined (${modeDeclined().length})`;
+  const map = {
+    queue: modeQueue().length,
+    approved: modeApproved().length,
+    favorites: modeFavsCount,
+  };
+  for (const [k, v] of Object.entries(map)) {
+    const el = document.querySelector(`.nav-count[data-count-for="${k}"]`);
+    if (el) el.textContent = String(v);
+  }
+  const decEl = document.getElementById('tabDeclined');
+  if (decEl) decEl.textContent = String(modeDeclined().length);
   updateEpisodeHud();
 }
 
@@ -481,7 +495,7 @@ function renderPresetBar() {
       (p) => `
       <span class="preset-pill ${activePresetId === p.id ? 'active' : ''}" data-preset-id="${esc(p.id)}">
         <span class="run-preset-btn">${esc(p.name)}</span>
-        ${!p.builtin ? `<span class="preset-edit-x preset-rename" title="Rename preset" aria-label="Rename preset">✎</span><span class="preset-edit-x preset-del" title="Delete preset" aria-label="Delete preset">×</span>` : ''}
+        ${!p.builtin ? `<button type="button" class="preset-edit-x preset-rename" data-tooltip="Rename preset" aria-label="Rename preset">${icon('edit', 11)}</button><button type="button" class="preset-edit-x preset-del" data-tooltip="Delete preset" aria-label="Delete preset">${icon('x', 11)}</button>` : ''}
       </span>`
     )
     .join('');
@@ -503,21 +517,21 @@ function applyModeChrome() {
   const huntLabel = document.getElementById('huntBtnLabel');
 
   if (isPh) {
-    bannerTitle.textContent = '🇵🇭 Pinoy Raw Vid Mode — Tagalog & Bisaya Encounters (Zero Podcasts, Zero EN)';
-    bannerSub.textContent = 'Raw street/kanto clips only across TikTok, Facebook, YouTube & Classics · Compiles into PH Episodes';
+    if (bannerTitle) bannerTitle.textContent = 'Pinoy Raw Track · Tagalog & Bisaya Encounters';
+    if (bannerSub) bannerSub.textContent = 'Raw clips across TikTok, Facebook, YouTube & Classics · Zero podcasts or EN imports';
     mediaSel.value = 'videos_only';
     mediaSel.disabled = true;
     phLangSel.classList.remove('hidden');
-    queryIn.placeholder = "Search Tagalog/Bisaya raw vids (e.g. 'jeepney', 'bisaya binuang', 'kanto laughtrip')...";
-    huntLabel.textContent = 'Hunt Pinoy Vids';
+    queryIn.placeholder = "Search Tagalog or Bisaya raw clips (e.g. 'jeepney', 'bisaya binuang', 'kanto')...";
+    huntLabel.textContent = 'Hunt Pinoy';
   } else {
-    bannerTitle.textContent = '🇺🇸 Caldruki EN Mode — Zero-Politics Memes & Cuts';
-    bannerSub.textContent = 'Non-political Images + Video fallback across Reddit, Facebook, TikTok, X & Classics · Compiles into EN Episodes';
+    if (bannerTitle) bannerTitle.textContent = 'EN Global Track · Zero-Politics Memes & Cuts';
+    if (bannerSub) bannerSub.textContent = 'Images and video cuts across Reddit, TikTok, Instagram, X & Facebook';
     mediaSel.disabled = false;
     if (mediaSel.value === 'videos_only') mediaSel.value = 'images_then_video';
     phLangSel.classList.add('hidden');
-    queryIn.placeholder = "Search EN memes (zero politics — e.g. 'parking ticket', '2014 vine', 'cursed dog')...";
-    huntLabel.textContent = 'Hunt Memes';
+    queryIn.placeholder = "Search EN memes (e.g. 'parking ticket', '2014 vine', 'cursed dog')...";
+    huntLabel.textContent = 'Hunt';
   }
 
   const redditChip = document.querySelector('#platformChips [data-p="reddit"]');
@@ -584,19 +598,19 @@ function renderIntroCard() {
   const track = currentTrack();
   const approved = modeApproved();
   const active = track.activeEpisode;
-  const modeLabel = langMode === 'ph' ? '🇵🇭 PH Pinoy Vids' : '🇺🇸 EN Memes';
+  const modeLabel = langMode === 'ph' ? 'PH · Pinoy Raw' : 'EN · Global';
 
   if (!track.hasStartedOnce) {
     const preNote = approved.length
-      ? `You already have <b>${approved.length} approved item${approved.length === 1 ? '' : 's'}</b> ready — clicking Start will compile them directly into <b>Episode 1 - ${esc(generateLocalSummary(approved))}</b>.`
-      : `Starts fresh on <b>Episode 1</b> (${esc(modeLabel)}). Approved clips compile into this episode with automatic summary naming.`;
+      ? `${approved.length} approved clip${approved.length === 1 ? '' : 's'} ready — starting compiles directly into <b>Episode 1 - ${esc(generateLocalSummary(approved))}</b>.`
+      : `Starts on <b>Episode 1</b> (${esc(modeLabel)}). Approved clips compile into this episode with automatic naming.`;
     card.innerHTML = `
       <div style="text-align:center">
-        <div class="pill" style="margin-bottom:10px">${esc(modeLabel)} · FIRST RUN</div>
-        <h2 style="font-family:'Space Grotesk',sans-serif;margin:0 0 8px">Ready to Hunt &amp; Compile Episode 1?</h2>
-        <p style="color:var(--muted);font-size:0.86rem;line-height:1.5;margin:0 0 18px">${preNote}</p>
-        <button type="button" id="introStartBtn" class="btn btn-primary" style="font-size:1rem;padding:13px 34px">
-          Start Episode 1 ▶
+        <span class="badge" style="margin-bottom:10px">${esc(modeLabel)} · First Session</span>
+        <h2 style="margin:0 0 8px;font-size:18px;font-weight:600">Start Episode 1</h2>
+        <p style="color:var(--muted);font-size:13px;line-height:1.5;margin:0 0 18px">${preNote}</p>
+        <button type="button" id="introStartBtn" class="btn btn-primary btn-lg">
+          ${icon('play', 16)} Start Episode 1
         </button>
       </div>`;
     return;
@@ -610,30 +624,30 @@ function renderIntroCard() {
 
   card.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-      <span class="pill">${esc(modeLabel)} · ${(track.savedEpisodes || []).length} SAVED EPISODE${(track.savedEpisodes || []).length === 1 ? '' : 'S'}</span>
-      <span class="ep-save-state ${isSaved ? 'saved' : 'unsaved'}">${isSaved ? 'Previous Saved ✓' : 'Previous Unsaved ●'}</span>
+      <span class="badge">${esc(modeLabel)} · ${(track.savedEpisodes || []).length} archived</span>
+      <span class="ep-save-state ${isSaved ? 'saved' : 'unsaved'}">${isSaved ? 'Previous Saved' : 'Previous Unsaved'}</span>
     </div>
     <div class="intro-choice-grid">
       <div class="intro-choice-box">
         <div>
           <h3>Continue Previous Episode</h3>
-          <p><b>${esc(prevName)}</b><br/>${approved.length} approved clip${approved.length === 1 ? '' : 's'} ready to edit or keep approving.</p>
+          <p><b>${esc(prevName)}</b><br/>${approved.length} approved clip${approved.length === 1 ? '' : 's'} ready to edit or keep hunting.</p>
         </div>
         <button type="button" id="introContinueBtn" class="btn btn-primary">
-          Continue with Previous Episode ▶
+          ${icon('play', 14)} Continue Episode ${prevEpNum}
         </button>
       </div>
       <div class="intro-choice-box">
         <div>
-          <h3>Start a New Episode</h3>
+          <h3>Start New Episode</h3>
           <p>${
             isSaved
-              ? `Starts clean on <b>Episode ${nextEpNumPreview}</b> while keeping saved episodes safe.`
-              : `Checks if <b>Episode ${prevEpNum}</b> needs saving first — if discarded, stays on <b>Episode ${nextEpNumPreview}</b>.`
+              ? `Open a clean draft on <b>Episode ${nextEpNumPreview}</b> while keeping archived episodes safe.`
+              : `Checks whether <b>Episode ${prevEpNum}</b> should be saved or discarded cleanly on <b>Episode ${nextEpNumPreview}</b>.`
           }</p>
         </div>
         <button type="button" id="introNewEpBtn" class="btn btn-approve">
-          Start a New Episode +
+          ${icon('plus', 14)} New Episode
         </button>
       </div>
     </div>`;
@@ -689,7 +703,7 @@ async function requestStartNewEpisode(origin = 'topbar') {
     await callEpisodesApi({ action: 'start_new', resolution: 'normal' });
     hideIntroOverlay();
     const active = currentTrack().activeEpisode;
-    showToast(`Started Episode ${active?.number || getNextEpNumClient(currentTrack())} ✓`);
+    showToast(`Started Episode ${active?.number || getNextEpNumClient(currentTrack())}`);
     render();
   } catch (err) {
     showToast(`New episode error: ${err.message}`);
@@ -716,7 +730,7 @@ document.getElementById('introOverlay').addEventListener('click', async (e) => {
     try {
       await callEpisodesApi({ action: 'start_first' });
       hideIntroOverlay();
-      showToast('Started Episode 1 ✓');
+      showToast('Started Episode 1');
       render();
     } catch (err) {
       e.target.disabled = false;
@@ -742,7 +756,7 @@ document.getElementById('scSaveNowBtn').addEventListener('click', async () => {
     const data = await callEpisodesApi({ action: 'start_new', resolution: 'save_then_new', customSummary });
     closeSaveCheckerModal();
     hideIntroOverlay();
-    showToast(`Saved previous episode & started Episode ${data.episodes[langMode]?.activeEpisode?.number} ✓`);
+    showToast(`Saved previous episode & started Episode ${data.episodes[langMode]?.activeEpisode?.number}`);
     render();
   } catch (err) {
     showToast(`Save error: ${err.message}`);
@@ -780,7 +794,7 @@ document.getElementById('scContinueNewBtn').addEventListener('click', async () =
         applyModeChrome();
         updateTabCounts();
         render();
-        showToast('Restored discarded episode draft ✓');
+        showToast('Restored discarded episode draft');
       },
     });
     render();
@@ -804,7 +818,7 @@ document.getElementById('saveEpisodeBtn').addEventListener('click', async () => 
     const track = currentTrack();
     const customSummary = track.activeEpisode?.customSummary ? track.activeEpisode.summary : '';
     const data = await callEpisodesApi({ action: 'save_episode', customSummary });
-    showToast(`Saved "${data.savedEpisode.name}" ✓`);
+    showToast(`Saved "${data.savedEpisode.name}"`);
     render();
   } catch (err) {
     showToast(`Save error: ${err.message}`);
@@ -822,7 +836,7 @@ document.getElementById('epEditTitleBtn').addEventListener('click', async () => 
   if (next === null || !next.trim()) return;
   try {
     await callEpisodesApi({ action: 'rename_episode', customSummary: next.trim() });
-    showToast('Updated episode summary ✓');
+    showToast('Updated episode summary');
     render();
   } catch (err) {
     showToast(err.message);
@@ -834,13 +848,13 @@ function buildSpliceRowHtml(sp = { start: 0, end: 12, note: '', muteAudio: false
   const muted = Boolean(sp.muteAudio);
   return `
     <div class="splice-row">
-      <input type="text" class="sp-start splice-time" value="${esc(formatTimeSec(sp.start))}" placeholder="0:00" title="Start (e.g. 1:25 or 85)" />
-      <span style="text-align:center;color:var(--muted)">→</span>
-      <input type="text" class="sp-end splice-time" value="${esc(formatTimeSec(sp.end))}" placeholder="0:12" title="End (e.g. 1:40 or 100)" />
-      <input type="text" class="sp-note" value="${esc(sp.note || '')}" placeholder="Splice label/note..." />
-      <button type="button" class="btn btn-sm btn-mute sp-mute ${muted ? 'muted' : ''}" data-muted="${muted ? 'true' : 'false'}" title="${muted ? 'Sound Removed (Muted)' : 'Remove Sound'}">${muted ? '🔇' : '🔊'}</button>
-      <button type="button" class="btn btn-sm sp-play" title="Jump preview to this splice">▶</button>
-      <button type="button" class="btn btn-sm sp-del" title="Remove splice">×</button>
+      <input type="text" class="sp-start splice-time" value="${esc(formatTimeSec(sp.start))}" placeholder="0:00" title="Start time (MM:SS or seconds)" />
+      <span style="text-align:center;color:var(--muted)">&rarr;</span>
+      <input type="text" class="sp-end splice-time" value="${esc(formatTimeSec(sp.end))}" placeholder="0:12" title="End time (MM:SS or seconds)" />
+      <input type="text" class="sp-note" value="${esc(sp.note || '')}" placeholder="Splice label or note..." />
+      <button type="button" class="btn btn-sm btn-mute sp-mute ${muted ? 'muted' : ''}" data-muted="${muted ? 'true' : 'false'}" data-tooltip="${muted ? 'Audio Muted' : 'Mute Splice Audio'}" aria-label="Toggle mute">${icon(muted ? 'volumeX' : 'volume2', 14)}</button>
+      <button type="button" class="btn btn-sm sp-play" data-tooltip="Play splice" aria-label="Play splice">${icon('play', 14)}</button>
+      <button type="button" class="btn btn-sm sp-del" data-tooltip="Remove splice" aria-label="Remove splice">${icon('x', 14)}</button>
     </div>`;
 }
 
@@ -851,7 +865,7 @@ function buildLineRowHtml(ln = { preset: 'narrator_deadpan', text: '' }) {
         ${PRESETS.map((p) => `<option value="${p}" ${ln.preset === p ? 'selected' : ''}>${p}</option>`).join('')}
       </select>
       <input class="ln-text" value="${esc(ln.text)}" placeholder="Spoken line or caption..." />
-      <button type="button" class="btn btn-sm ln-del">×</button>
+      <button type="button" class="btn btn-sm ln-del" data-tooltip="Remove line" aria-label="Remove line">${icon('x', 14)}</button>
     </div>`;
 }
 
@@ -1189,7 +1203,7 @@ function previewLineSpeech(preset, text) {
   u.pitch = tuning.pitch;
   u.rate = tuning.rate;
   window.speechSynthesis.speak(u);
-  showToast(`🔊 Auditioning ${preset}...`);
+  showToast(`Auditioning ${preset}...`);
 }
 
 function computeTotalCutSeconds(splices) {
@@ -1244,7 +1258,7 @@ function buildStudioTimelineBlocksHtml(it) {
 function buildStudioTimelinePillsHtml(it) {
   if (it.mediaType !== 'video') return '';
   return (it.splices || [])
-    .map((sp, i) => `<button type="button" class="timeline-pill ${i === studioDraft.activeSpliceIdx ? 'active-pill' : ''}" data-sp-idx="${i}">#${i + 1} ${esc(formatClock(sp.start))}–${esc(formatClock(sp.end))}${sp.muteAudio ? ' 🔇' : ''}${spliceHasCrop(sp.crop) ? ' ✂️' : ''}</button>`)
+    .map((sp, i) => `<button type="button" class="timeline-pill ${i === studioDraft.activeSpliceIdx ? 'active-pill' : ''}" data-sp-idx="${i}">#${i + 1} ${esc(formatClock(sp.start))}–${esc(formatClock(sp.end))}${sp.muteAudio ? ` ${icon('volumeX', 11)}` : ''}${spliceHasCrop(sp.crop) ? ` ${icon('crop', 11)}` : ''}</button>`)
     .join('');
 }
 
@@ -1350,19 +1364,19 @@ function buildWatermarksStageHtml() {
 function buildWatermarksListHtml() {
   const all = getActiveStudioWatermarks();
   if (!all.length) {
-    return `<div style="font-size:0.75rem;color:var(--muted)">No watermarks lassoed yet. Click <b>🪄 Lasso Watermark</b> on the stage toolbar and draw around any logo/text to blend it out cleanly.</div>`;
+    return `<div style="font-size:12px;color:var(--muted)">No watermarks lassoed yet. Select <b>Lasso Watermark</b> on the stage toolbar and draw over any logo or overlay text.</div>`;
   }
   return all
     .map(
       (w) => `
       <div class="wm-item-row" data-wm-id="${esc(w.id)}" data-wm-scope="${esc(w.scope)}">
-        <span class="pill" style="${w.scope === 'splice' ? 'color:#fcd34d;background:rgba(245,158,11,0.18)' : ''}">${esc(w._ownerLabel)}</span>
-        <span style="color:var(--muted)">x:${Math.round(w.box.x)}% y:${Math.round(w.box.y)}% (${Math.round(w.box.w)}×${Math.round(w.box.h)}%)</span>
-        <select class="st-wm-blend" style="width:auto;padding:4px 6px;font-size:0.72rem">
+        <span class="pill" style="${w.scope === 'splice' ? 'color:#fcd34d;background:rgba(245,158,11,0.16)' : ''}">${esc(w._ownerLabel)}</span>
+        <span style="color:var(--muted);font-family:var(--font-mono);font-size:11px">x:${Math.round(w.box.x)}% y:${Math.round(w.box.y)}% (${Math.round(w.box.w)}x${Math.round(w.box.h)}%)</span>
+        <select class="st-wm-blend" style="width:auto;height:26px;font-size:11.5px">
           <option value="delogo_inpaint" ${w.blendMode === 'delogo_inpaint' ? 'selected' : ''}>Seamless Delogo Blend</option>
           <option value="soft_blur_blend" ${w.blendMode === 'soft_blur_blend' ? 'selected' : ''}>Soft Inpaint Blur</option>
         </select>
-        <button type="button" class="btn btn-sm btn-decline st-wm-del" title="Remove watermark mask">×</button>
+        <button type="button" class="btn btn-sm btn-decline st-wm-del" data-tooltip="Remove mask" aria-label="Remove mask">${icon('x', 13)}</button>
       </div>`
     )
     .join('');
@@ -1376,25 +1390,25 @@ function updateStudioWatermarkUi() {
   if (list) list.innerHTML = buildWatermarksListHtml();
   const scope = studioDraft.wmScope === 'splice' && studioDraft.item.mediaType === 'video' ? 'splice' : 'whole';
   const spliceScopeBtn = document.querySelector('.st-wm-scope[data-scope="splice"]');
-  if (spliceScopeBtn) spliceScopeBtn.textContent = `✂️ Active Splice #${(studioDraft.activeSpliceIdx || 0) + 1}`;
+  if (spliceScopeBtn) spliceScopeBtn.innerHTML = `${icon('scissors', 12)} Active Splice #${(studioDraft.activeSpliceIdx || 0) + 1}`;
   document.querySelectorAll('.st-wm-scope').forEach((b) => b.classList.toggle('active', b.dataset.scope === scope));
   const lassoCanvas = document.getElementById('stLassoCanvas');
   if (lassoCanvas) lassoCanvas.classList.toggle('hidden', !studioDraft.lassoActive);
   const lassoBtn = document.getElementById('stLassoModeBtn');
   if (lassoBtn) {
     lassoBtn.classList.toggle('active', Boolean(studioDraft.lassoActive));
-    lassoBtn.textContent = studioDraft.lassoActive ? '🪄 Drawing Lasso (Release to Blend)' : '🪄 Lasso Watermark';
+    lassoBtn.innerHTML = `${icon('wand', 13)} ${studioDraft.lassoActive ? 'Drawing Lasso (Release)' : 'Lasso Watermark'}`;
   }
   const panelBtn = document.getElementById('stWmDrawBtn');
   if (panelBtn) {
     panelBtn.classList.toggle('active', Boolean(studioDraft.lassoActive));
-    panelBtn.textContent = studioDraft.lassoActive ? 'Cancel Lasso' : '🪄 Draw Watermark Lasso';
+    panelBtn.innerHTML = studioDraft.lassoActive ? `${icon('x', 13)} Cancel Lasso` : `${icon('wand', 13)} Draw Watermark Lasso`;
   }
   const prevBtn = document.getElementById('stWmPreviewBtn');
   if (prevBtn) {
     const on = studioDraft.wmBlendPreview !== false;
     prevBtn.classList.toggle('btn-primary', on);
-    prevBtn.textContent = on ? '✨ Blend Preview On' : '✨ Blend Preview Off';
+    prevBtn.innerHTML = `${icon('sparkles', 13)} ${on ? 'Blend On' : 'Blend Off'}`;
   }
 }
 
@@ -1405,18 +1419,18 @@ function buildStudioSpliceRowsHtml(it) {
       const muted = Boolean(sp.muteAudio);
       return `
         <div class="studio-splice-row ${idx === studioDraft.activeSpliceIdx ? 'active-sp' : ''}" data-sp-idx="${idx}">
-          <span class="sp-badge st-select-sp" title="Click to select for Set Start / Set End">#${idx + 1}</span>
-          <input type="text" class="sp-start splice-time" value="${esc(formatTimeSec(sp.start))}" title="Start (e.g. 1:25 or 85)" />
-          <span style="text-align:center;color:var(--muted)">→</span>
-          <input type="text" class="sp-end splice-time" value="${esc(formatTimeSec(sp.end))}" title="End (e.g. 1:40 or 100)" />
-          <select class="sp-role" title="Splice role in edit">
+          <span class="sp-badge st-select-sp" data-tooltip="Target splice">#${idx + 1}</span>
+          <input type="text" class="sp-start splice-time" value="${esc(formatTimeSec(sp.start))}" title="Start time" />
+          <span style="text-align:center;color:var(--muted)">&rarr;</span>
+          <input type="text" class="sp-end splice-time" value="${esc(formatTimeSec(sp.end))}" title="End time" />
+          <select class="sp-role" title="Splice role">
             ${SPLICE_ROLES.map((r) => `<option value="${r}" ${sp.role === r ? 'selected' : ''}>${r}</option>`).join('')}
           </select>
           <input type="text" class="sp-note" value="${esc(sp.note || '')}" placeholder="Cut label (${dur}s)..." />
-          <button type="button" class="btn btn-sm btn-mute st-sp-mute ${muted ? 'muted' : ''}" data-muted="${muted ? 'true' : 'false'}" title="${muted ? 'Sound Removed (Click to restore)' : 'Remove Sound from this Splice'}">${muted ? '🔇 Muted' : '🔊 Sound'}</button>
-          <button type="button" class="btn btn-sm st-sp-play" title="Play splice (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})">▶</button>
-          <button type="button" class="btn btn-sm st-sp-dup" title="Duplicate splice">⧉</button>
-          <button type="button" class="btn btn-sm st-sp-del" title="Delete splice">×</button>
+          <button type="button" class="btn btn-sm btn-mute st-sp-mute ${muted ? 'muted' : ''}" data-muted="${muted ? 'true' : 'false'}" data-tooltip="${muted ? 'Audio Muted' : 'Mute Splice'}" aria-label="Toggle mute">${icon(muted ? 'volumeX' : 'volume2', 13)}</button>
+          <button type="button" class="btn btn-sm st-sp-play" data-tooltip="Play splice" aria-label="Play splice">${icon('play', 13)}</button>
+          <button type="button" class="btn btn-sm st-sp-dup" data-tooltip="Duplicate splice" aria-label="Duplicate splice">${icon('copy', 13)}</button>
+          <button type="button" class="btn btn-sm st-sp-del" data-tooltip="Delete splice" aria-label="Delete splice">${icon('x', 13)}</button>
         </div>`;
     })
     .join('');
@@ -1434,11 +1448,11 @@ function buildStudioLinesHtml(it) {
         <select class="ln-preset">
           ${PRESETS.map((p) => `<option value="${p}" ${ln.preset === p ? 'selected' : ''}>${p}</option>`).join('')}
         </select>
-        <input type="text" class="ln-text" value="${esc(ln.text)}" placeholder="Spoken voiceover or big on-screen caption..." />
-        <button type="button" class="btn btn-sm st-ln-speak" title="Test Voice Preview">🔊</button>
-        <button type="button" class="btn btn-sm st-ln-up" title="Move Up">↑</button>
-        <button type="button" class="btn btn-sm st-ln-down" title="Move Down">↓</button>
-        <button type="button" class="btn btn-sm st-ln-del" title="Remove Line">×</button>
+        <input type="text" class="ln-text" value="${esc(ln.text)}" placeholder="Spoken voiceover or caption..." />
+        <button type="button" class="btn btn-sm st-ln-speak" data-tooltip="Preview voice" aria-label="Preview voice">${icon('volume2', 13)}</button>
+        <button type="button" class="btn btn-sm st-ln-up" data-tooltip="Move up" aria-label="Move up">${icon('arrowUp', 13)}</button>
+        <button type="button" class="btn btn-sm st-ln-down" data-tooltip="Move down" aria-label="Move down">${icon('arrowDown', 13)}</button>
+        <button type="button" class="btn btn-sm st-ln-del" data-tooltip="Remove line" aria-label="Remove line">${icon('x', 13)}</button>
       </div>`
     )
     .join('');
@@ -1462,7 +1476,7 @@ function updateStudioSplicerUi({ rebuildRows = true } = {}) {
   const activeLbl = document.getElementById('stActiveSpliceNum');
   if (activeLbl) activeLbl.textContent = `#${studioDraft.activeSpliceIdx + 1}`;
   const jumpBtn = document.getElementById('stJumpActiveBtn');
-  if (jumpBtn) jumpBtn.textContent = `▶ Play Splice #${studioDraft.activeSpliceIdx + 1}`;
+  if (jumpBtn) jumpBtn.innerHTML = `${icon('play', 13)} Play Splice #${studioDraft.activeSpliceIdx + 1}`;
   const totalPill = document.getElementById('stTotalOutputPill');
   if (totalPill) {
     totalPill.textContent = `Total Output: ${totalSec}s (${(it.splices || []).length} cut${(it.splices || []).length === 1 ? '' : 's'})`;
@@ -1560,7 +1574,7 @@ function renderStudioTab() {
           <b>Splice #${idx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})</b>
           <span>${esc(sp.role || 'main')}${sp.note ? ` · ${esc(sp.note)}` : ''}</span>
         </div>
-        <button type="button" class="btn btn-sm st-audio-sp-mute ${sp.muteAudio ? 'btn-decline' : ''}" data-sp-idx="${idx}">${sp.muteAudio ? '🔇 Muted' : '🔊 Keep Audio'}</button>
+        <button type="button" class="btn btn-sm st-audio-sp-mute ${sp.muteAudio ? 'btn-decline' : ''}" data-sp-idx="${idx}">${icon(sp.muteAudio ? 'volumeX' : 'volume2', 13)} ${sp.muteAudio ? 'Muted' : 'Keep Audio'}</button>
       </div>`
     )
     .join('');
@@ -1570,31 +1584,31 @@ function renderStudioTab() {
       <div class="studio-topbar">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <span class="pill">${esc(sourceBadgeMap[studioDraft.sourceKind] || 'STUDIO')}</span>
-          <span class="pill p-${esc(it.platform)}">${esc(it.platform)} · ${esc(it.subsource || '')}</span>
-          ${it.mediaType === 'video' ? `<span class="pill video" id="stTotalOutputPill">Total Output: ${totalSec}s (${(it.splices || []).length} cut${(it.splices || []).length === 1 ? '' : 's'})</span>` : ''}
-          <span id="stUnsavedPill" class="ep-save-state unsaved ${studioDraft.dirty ? '' : 'hidden'}">Unsaved Studio Edits ●</span>
+          <span class="pill p-${esc(it.platform)}">${esc(it.platform)}${it.subsource ? ` · ${esc(it.subsource)}` : ''}</span>
+          ${it.mediaType === 'video' ? `<span class="pill video" id="stTotalOutputPill">Output: ${totalSec}s (${(it.splices || []).length})</span>` : ''}
+          <span id="stUnsavedPill" class="ep-save-state unsaved ${studioDraft.dirty ? '' : 'hidden'}">Unsaved edits</span>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          <button type="button" class="btn btn-sm btn-star ${isFav ? 'active' : ''}" id="stFavBtn">${isFav ? '★ Starred' : '☆ Favorite'}</button>
-          <button type="button" class="btn btn-sm ${studioFocusMode ? 'btn-primary' : ''}" id="stFocusBtn" title="Toggle Studio Focus Mode">${studioFocusMode ? '⛶ Exit Focus' : '⛶ Focus Mode'}</button>
+          <button type="button" class="btn btn-sm btn-star ${isFav ? 'active' : ''}" id="stFavBtn">${icon('star', 13)} ${isFav ? 'Starred' : 'Favorite'}</button>
+          <button type="button" class="btn btn-sm ${studioFocusMode ? 'btn-primary' : ''}" id="stFocusBtn" data-tooltip="Toggle distraction-free stage">${icon(studioFocusMode ? 'minimize' : 'maximize', 13)} ${studioFocusMode ? 'Exit Focus' : 'Focus'}</button>
           ${
             listForNav.length > 1
-              ? `<button type="button" class="btn btn-sm" id="stPrevItemBtn" ${navIdx <= 0 ? 'disabled' : ''}>← Prev</button>
-                 <span style="font-size:0.75rem;color:var(--muted)">${navIdx + 1} / ${listForNav.length}</span>
-                 <button type="button" class="btn btn-sm" id="stNextItemBtn" ${navIdx < 0 || navIdx >= listForNav.length - 1 ? 'disabled' : ''}>Next →</button>`
+              ? `<button type="button" class="btn btn-sm" id="stPrevItemBtn" ${navIdx <= 0 ? 'disabled' : ''}>${icon('arrowLeft', 13)} Prev</button>
+                 <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono)">${navIdx + 1}/${listForNav.length}</span>
+                 <button type="button" class="btn btn-sm" id="stNextItemBtn" ${navIdx < 0 || navIdx >= listForNav.length - 1 ? 'disabled' : ''}>Next ${icon('arrowRight', 13)}</button>`
               : ''
           }
-          <button type="button" class="btn btn-sm" id="stNewBlankBtn">+ New Link</button>
+          <button type="button" class="btn btn-sm" id="stNewBlankBtn">${icon('plus', 13)} New Link</button>
         </div>
       </div>
 
       <div class="studio-url-bar">
-        <input id="stUrlInput" type="url" value="${esc(it.sourceUrl || it.mediaUrl || '')}" placeholder="Paste any YouTube / TikTok / Facebook / IG / X / direct MP4 or Image URL..." />
-        <button type="button" id="stInspectBtn" class="btn btn-sm" ${studioDraft.inspecting ? 'disabled' : ''}>${studioDraft.inspecting ? 'Loading...' : 'Load Preview 🔍'}</button>
-        ${it.sourceUrl ? `<a class="btn btn-sm" href="${esc(it.sourceUrl)}" target="_blank">Open Source ↗</a>` : '<span></span>'}
+        <input id="stUrlInput" type="url" value="${esc(it.sourceUrl || it.mediaUrl || '')}" placeholder="Paste YouTube, TikTok, Facebook, Instagram, X, MP4, or image URL..." />
+        <button type="button" id="stInspectBtn" class="btn btn-sm" ${studioDraft.inspecting ? 'disabled' : ''}>${studioDraft.inspecting ? `${icon('loader', 13, 'mh-spin')} Loading...` : `${icon('search', 13)} Load Preview`}</button>
+        ${it.sourceUrl ? `<a class="btn btn-sm" href="${esc(it.sourceUrl)}" target="_blank">${icon('externalLink', 13)} Source</a>` : '<span></span>'}
         <select id="stMediaTypeSel" style="width:auto">
-          <option value="video" ${it.mediaType === 'video' ? 'selected' : ''}>Video Mode</option>
-          <option value="image" ${it.mediaType === 'image' ? 'selected' : ''}>Image Mode</option>
+          <option value="video" ${it.mediaType === 'video' ? 'selected' : ''}>Video</option>
+          <option value="image" ${it.mediaType === 'image' ? 'selected' : ''}>Image</option>
         </select>
       </div>
 
@@ -1604,27 +1618,27 @@ function renderStudioTab() {
           <div class="stage-toolbar">
             <div class="seg-group" title="Simulate target video frame">
               <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === 'orig' ? 'active' : ''}" data-aspect="orig">Original</button>
-              <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === '9:16' ? 'active' : ''}" data-aspect="9:16">9:16 Reels</button>
-              <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === '16:9' ? 'active' : ''}" data-aspect="16:9">16:9 Comp</button>
+              <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === '9:16' ? 'active' : ''}" data-aspect="9:16">9:16</button>
+              <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === '16:9' ? 'active' : ''}" data-aspect="16:9">16:9</button>
             </div>
             ${
               it.mediaType === 'image'
                 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                     <div class="seg-group" title="Simulate Crop-Reveal">
-                      <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'full' ? 'active' : ''}" data-crop="full">Full Card</button>
+                      <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'full' ? 'active' : ''}" data-crop="full">Full</button>
                       <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'top' ? 'active' : ''}" data-crop="top">Top Setup</button>
-                      <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'bottom' ? 'active' : ''}" data-crop="bottom">Bottom Punch</button>
+                      <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'bottom' ? 'active' : ''}" data-crop="bottom">Bottom</button>
                     </div>
-                    <button type="button" id="stLassoModeBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">🪄 Lasso Watermark</button>
-                    <button type="button" id="stWmPreviewBtn" class="btn btn-sm ${studioDraft.wmBlendPreview !== false ? 'btn-primary' : ''}">✨ ${studioDraft.wmBlendPreview !== false ? 'Blend Preview On' : 'Blend Preview Off'}</button>
+                    <button type="button" id="stLassoModeBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">${icon('wand', 13)} Lasso Watermark</button>
+                    <button type="button" id="stWmPreviewBtn" class="btn btn-sm ${studioDraft.wmBlendPreview !== false ? 'btn-primary' : ''}">${icon('sparkles', 13)} ${studioDraft.wmBlendPreview !== false ? 'Blend On' : 'Blend Off'}</button>
                   </div>`
                 : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                     <div class="seg-group" title="Preview Speed">
                       ${[0.75, 1, 1.25, 1.5, 2].map((r) => `<button type="button" class="seg-btn st-rate ${studioDraft.playbackRate === r ? 'active' : ''}" data-rate="${r}">${r}x</button>`).join('')}
                     </div>
-                    <button type="button" id="stCropPreviewTrimBtn" class="btn btn-sm ${studioDraft.cropPreviewTrim ? 'btn-primary' : ''}" title="Toggle live cropped watermark removal preview">✂️ ${studioDraft.cropPreviewTrim ? 'Cropped View On' : 'Preview Crop'}</button>
-                    <button type="button" id="stLassoModeBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">🪄 Lasso Watermark</button>
-                    <button type="button" id="stWmPreviewBtn" class="btn btn-sm ${studioDraft.wmBlendPreview !== false ? 'btn-primary' : ''}">✨ ${studioDraft.wmBlendPreview !== false ? 'Blend Preview On' : 'Blend Preview Off'}</button>
+                    <button type="button" id="stCropPreviewTrimBtn" class="btn btn-sm ${studioDraft.cropPreviewTrim ? 'btn-primary' : ''}" data-tooltip="Toggle live cropped preview">${icon('crop', 13)} ${studioDraft.cropPreviewTrim ? 'Cropped View On' : 'Preview Crop'}</button>
+                    <button type="button" id="stLassoModeBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">${icon('wand', 13)} Lasso Watermark</button>
+                    <button type="button" id="stWmPreviewBtn" class="btn btn-sm ${studioDraft.wmBlendPreview !== false ? 'btn-primary' : ''}">${icon('sparkles', 13)} ${studioDraft.wmBlendPreview !== false ? 'Blend On' : 'Blend Off'}</button>
                   </div>`
             }
           </div>
@@ -1633,10 +1647,10 @@ function renderStudioTab() {
             <div class="stage-frame ${aspectCls} ${cropCls}" id="studioPlayerFrame">
               ${
                 studioDraft.inspecting
-                  ? '<div style="color:var(--accent);padding:40px;text-align:center;font-size:0.9rem;font-weight:700">⏳ Resolving link &amp; loading media preview...</div>'
+                  ? '<div class="skeleton-stack" style="width:min(360px,82%);padding:24px"><div class="skeleton sk-box"></div><div class="skeleton sk-line lg"></div><div class="skeleton sk-line md"></div></div>'
                   : it.mediaUrl
                   ? renderPlayerHtml(it, it.mediaUrl, it.title, 'studioMediaEl')
-                  : '<div style="color:var(--muted);padding:40px;text-align:center;font-size:0.86rem">Paste any URL above or pick a meme/video card to load it in the Studio stage.</div>'
+                  : renderEmptyStateHtml({ iconName: 'film', title: 'No clip loaded in stage', subtitle: 'Paste a URL above or pick a clip from Queue or Episode Pack.' })
               }
               <div class="safe-zone-guide">
                 <div class="safe-zone-top"></div>
@@ -1653,24 +1667,24 @@ function renderStudioTab() {
             it.mediaType === 'video'
               ? `<div class="timeline-panel">
                   <div class="timeline-head">
-                    <span>✂️ Active Splice: <b id="stActiveSpliceNum">#${studioDraft.activeSpliceIdx + 1}</b></span>
+                    <span>${icon('scissors', 13)} Active Splice: <b id="stActiveSpliceNum">#${studioDraft.activeSpliceIdx + 1}</b></span>
                     <span id="studioClockLabel">${it.videoProvider === 'direct_mp4' || it.videoProvider === 'youtube' ? 'Playhead: 0:00' : 'Type timestamps in CUT section'}</span>
                   </div>
                   <div class="timeline-track" id="studioTimelineTrack">${timelineBlocksHtml}</div>
                   <div class="timeline-pills" id="studioTimelinePills">${buildStudioTimelinePillsHtml(it)}</div>
                   <div class="timeline-controls">
-                    <button type="button" class="btn btn-sm" id="stMarkStartBtn">[ Set Start ]</button>
-                    <button type="button" class="btn btn-sm" id="stMarkEndBtn">[ Set End ]</button>
-                    <button type="button" class="btn btn-sm" id="stJumpActiveBtn">▶ Play Splice #${studioDraft.activeSpliceIdx + 1}</button>
-                    <button type="button" class="btn btn-sm" id="stSplitSpliceBtn">⫶ Split Active x2</button>
+                    <button type="button" class="btn btn-sm" id="stMarkStartBtn">Set Start</button>
+                    <button type="button" class="btn btn-sm" id="stMarkEndBtn">Set End</button>
+                    <button type="button" class="btn btn-sm" id="stJumpActiveBtn">${icon('play', 13)} Play Splice #${studioDraft.activeSpliceIdx + 1}</button>
+                    <button type="button" class="btn btn-sm" id="stSplitSpliceBtn">${icon('split', 13)} Split Active x2</button>
                   </div>
                 </div>`
               : `<div class="timeline-panel">
                   <div class="timeline-head">
-                    <span>🖼️ Image Reveal Mode: <b>${esc(it.revealMode)}</b></span>
+                    <span>${icon('image', 13)} Image Reveal: <b>${esc(it.revealMode)}</b></span>
                     <span>Transition: <b>${esc(it.transitionStyle)}</b></span>
                   </div>
-                  <p style="margin:0;font-size:0.75rem;color:var(--muted)">Use <b>Top Setup / Bottom Punch</b> above to verify progressive crop reveals, and attach voice lines in <b>SCRIPT</b>.</p>
+                  <p style="margin:0;font-size:12px;color:var(--muted)">Use <b>Top Setup / Bottom</b> framing presets above and attach voice lines in <b>SCRIPT</b>.</p>
                 </div>`
           }
         </div>
@@ -1712,14 +1726,14 @@ function renderStudioTab() {
           <div class="st-sec-pane ${activeSec === 'cut' ? '' : 'hidden'}" id="stPaneCut" data-sec-pane="cut">
             ${
               it.mediaType === 'video'
-                ? `<div class="splices-section">
+                ? `<div class="inspector-group splices-section">
                     <div class="section-head">
-                      <span>✂️ Multi-Splice Cut List (click # to target Mark In/Out)</span>
-                      <button type="button" id="stAddSpliceBtn" class="btn btn-sm">+ Add Splice</button>
+                      <span>${icon('scissors', 13)} Multi-Splice Cut List</span>
+                      <button type="button" id="stAddSpliceBtn" class="btn btn-sm">${icon('plus', 13)} Add Splice</button>
                     </div>
                     <div id="stSplicesList" class="splices-list">${spliceRowsHtml}</div>
                   </div>`
-                : `<div class="empty" style="padding:18px">This is an Image item — cutting applies to Video clips. Switch to <b>CROP</b> for reveal framing or <b>SCRIPT</b> for timing lines.</div>`
+                : `<div class="empty" style="padding:18px">Image items do not need timeline cutting. Configure <b>CROP</b> framing or <b>SCRIPT</b> lines.</div>`
             }
           </div>
 
@@ -1727,12 +1741,12 @@ function renderStudioTab() {
           <div class="st-sec-pane ${activeSec === 'crop' ? '' : 'hidden'}" id="stPaneCrop" data-sec-pane="crop">
             ${
               it.mediaType === 'video'
-                ? `<div class="cropper-panel" id="stCropBoxPanel">
+                ? `<div class="inspector-group cropper-panel" id="stCropBoxPanel">
                     <div class="section-head" style="margin-bottom:4px;flex-wrap:wrap;gap:6px">
-                      <span>🖼️ Crop Active Splice <b id="stCropSpliceNum">#${studioDraft.activeSpliceIdx + 1}</b> (Remove Watermarks / Edges)</span>
+                      <span>${icon('crop', 13)} Crop Active Splice <b id="stCropSpliceNum">#${studioDraft.activeSpliceIdx + 1}</b></span>
                       <div style="display:flex;gap:5px;flex-wrap:wrap">
-                        ${userPrefs.lastCrop ? `<button type="button" id="stReuseLastCropBtn" class="btn btn-sm" title="Reuse your last crop trim">↺ Reuse Last Crop</button>` : ''}
-                        ${(it.splices || []).length > 1 ? `<button type="button" id="stApplyCropAllBtn" class="btn btn-sm">Apply to All ${(it.splices || []).length} Splices</button>` : ''}
+                        ${userPrefs.lastCrop ? `<button type="button" id="stReuseLastCropBtn" class="btn btn-sm" data-tooltip="Reuse last crop">${icon('rotateCcw', 12)} Reuse Last</button>` : ''}
+                        ${(it.splices || []).length > 1 ? `<button type="button" id="stApplyCropAllBtn" class="btn btn-sm">Apply to All ${(it.splices || []).length}</button>` : ''}
                       </div>
                     </div>
                     <div class="crop-presets">
@@ -1752,8 +1766,8 @@ function renderStudioTab() {
                       }).join('')}
                     </div>
                   </div>`
-                : `<div class="panel" style="margin-bottom:0">
-                    <h3 style="margin:0 0 6px;font-size:0.9rem">Image Crop &amp; Reveal Framing</h3>
+                : `<div class="inspector-group">
+                    <div class="section-head"><span>${icon('crop', 13)} Image Crop &amp; Reveal Framing</span></div>
                     <div class="fields" style="margin-bottom:0">
                       <label class="field">Crop Framing
                         <select id="stCropModeSel">
@@ -1768,23 +1782,23 @@ function renderStudioTab() {
           <!-- SECTION 4: AUDIO -->
           <div class="st-sec-pane ${activeSec === 'audio' ? '' : 'hidden'}" id="stPaneAudio" data-sec-pane="audio">
             <div class="section-head" style="margin-bottom:10px">
-              <span>🔊 Audio Controls</span>
+              <span>${icon('volume2', 13)} Audio Controls</span>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 ${
                   it.mediaType === 'video'
-                    ? `<button type="button" id="stMuteAllBtn" class="btn btn-sm">🔇 Mute All Splices</button>
-                       <button type="button" id="stUnmuteAllBtn" class="btn btn-sm">🔊 Unmute All</button>`
+                    ? `<button type="button" id="stMuteAllBtn" class="btn btn-sm">${icon('volumeX', 12)} Mute All</button>
+                       <button type="button" id="stUnmuteAllBtn" class="btn btn-sm">${icon('volume2', 12)} Unmute All</button>`
                     : ''
                 }
               </div>
             </div>
             <div style="margin-bottom:10px">
-              <span class="toggle-pill st-fx-pill ${(it.fxTags || []).includes('mute_original_audio') ? 'active' : ''}" data-tag="mute_original_audio">🔇 Global Mute Original Audio</span>
+              <span class="toggle-pill st-fx-pill ${(it.fxTags || []).includes('mute_original_audio') ? 'active' : ''}" data-tag="mute_original_audio">${icon('volumeX', 12)} Global Mute Original Audio</span>
             </div>
             ${
               it.mediaType === 'video'
                 ? `<div class="action-list">${spAudioRows || '<div class="empty" style="padding:14px">Add a splice in CUT to control per-splice audio.</div>'}</div>`
-                : '<p style="margin:0;font-size:0.78rem;color:var(--muted)">Image items have no source track — add TTS voiceover lines in SCRIPT or hit SFX in the SFX section.</p>'
+                : '<p style="margin:0;font-size:12px;color:var(--muted)">Image items have no source track — add voiceover lines in SCRIPT or hit SFX in the SFX section.</p>'
             }
           </div>
 
@@ -1813,7 +1827,7 @@ function renderStudioTab() {
               </label>
             </div>
             <div style="margin-bottom:4px">
-              <div class="section-head"><span>🎥 Visual FX &amp; Pacing Flags</span></div>
+              <div class="section-head"><span>${icon('sparkles', 13)} Visual FX &amp; Pacing Flags</span></div>
               <div class="tag-cloud" id="stFxCloud">
                 ${VISUAL_FX_TAGS.map((t) => `<span class="toggle-pill st-fx-pill ${it.fxTags.includes(t) ? 'active' : ''}" data-tag="${t}">${t}</span>`).join('')}
               </div>
@@ -1823,14 +1837,14 @@ function renderStudioTab() {
           <!-- SECTION 6: SFX & DIRECTOR NOTES -->
           <div class="st-sec-pane ${activeSec === 'sfx' ? '' : 'hidden'}" id="stPaneSfx" data-sec-pane="sfx">
             <div style="margin-bottom:12px">
-              <div class="section-head"><span>🔊 Sound Effects Pack</span></div>
+              <div class="section-head"><span>${icon('volume2', 13)} Sound Effects Pack</span></div>
               <div class="tag-cloud" id="stSfxCloud">
                 ${SFX_TAGS.map((t) => `<span class="toggle-pill st-sfx-pill ${it.sfxTags.includes(t) ? 'active' : ''}" data-tag="${t}">${t}</span>`).join('')}
               </div>
             </div>
             <div class="comment-box" style="margin-bottom:0">
-              <label class="field">💬 Comment / Director Instructions for Antigravity Editor
-                <textarea id="stCommentInput" rows="3" placeholder="Tell the editor exactly how to cut, zoom, caption, or react to this clip...">${esc(it.userComment || '')}</textarea>
+              <label class="field">Director Notes for Editor
+                <textarea id="stCommentInput" rows="3" placeholder="Tell the editor how to cut, zoom, caption, or react to this clip...">${esc(it.userComment || '')}</textarea>
               </label>
               <div class="tag-cloud" style="margin-top:6px">${quickChips}</div>
             </div>
@@ -1838,21 +1852,21 @@ function renderStudioTab() {
 
           <!-- SECTION 7: WATERMARK -->
           <div class="st-sec-pane ${activeSec === 'watermark' ? '' : 'hidden'}" id="stPaneWatermark" data-sec-pane="watermark">
-            <div class="wm-panel" id="stWatermarkPanel">
-              <div class="section-head" style="margin-bottom:2px">
-                <span>🪄 Remove Watermark (Lasso &amp; Blend Away)</span>
+            <div class="inspector-group wm-panel" id="stWatermarkPanel">
+              <div class="section-head" style="margin-bottom:4px">
+                <span>${icon('wand', 13)} Watermark Lasso &amp; Blend</span>
                 <div style="display:flex;gap:5px;flex-wrap:wrap">
-                  <button type="button" id="stWmDrawBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">🪄 Draw Watermark Lasso</button>
+                  <button type="button" id="stWmDrawBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">${icon('wand', 13)} Draw Watermark Lasso</button>
                   <button type="button" id="stWmClearBtn" class="btn btn-sm">Clear</button>
                 </div>
               </div>
               ${
                 it.mediaType === 'video'
-                  ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:0.74rem;color:var(--muted)">
+                  ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)">
                       <span>Apply lasso to:</span>
                       <div class="seg-group">
-                        <button type="button" class="seg-btn st-wm-scope ${studioDraft.wmScope !== 'splice' ? 'active' : ''}" data-scope="whole">🎞️ Whole Clip</button>
-                        <button type="button" class="seg-btn st-wm-scope ${studioDraft.wmScope === 'splice' ? 'active' : ''}" data-scope="splice">✂️ Active Splice #${studioDraft.activeSpliceIdx + 1}</button>
+                        <button type="button" class="seg-btn st-wm-scope ${studioDraft.wmScope !== 'splice' ? 'active' : ''}" data-scope="whole">${icon('film', 12)} Whole Clip</button>
+                        <button type="button" class="seg-btn st-wm-scope ${studioDraft.wmScope === 'splice' ? 'active' : ''}" data-scope="splice">${icon('scissors', 12)} Active Splice #${studioDraft.activeSpliceIdx + 1}</button>
                       </div>
                     </div>`
                   : ''
@@ -1864,10 +1878,10 @@ function renderStudioTab() {
           <!-- SECTION 8: SCRIPT -->
           <div class="st-sec-pane ${activeSec === 'script' ? '' : 'hidden'}" id="stPaneScript" data-sec-pane="script">
             <div class="section-head">
-              <span>🎙️ Dialogue, Narration &amp; Voice Synthesis Lines</span>
+              <span>${icon('mic', 13)} Dialogue, Narration &amp; TTS Lines</span>
               <div style="display:flex;gap:6px">
-                <button type="button" id="stAutoLineBtn" class="btn btn-sm">✨ Auto Hook</button>
-                <button type="button" id="stAddLineBtn" class="btn btn-sm">+ Add Line</button>
+                <button type="button" id="stAutoLineBtn" class="btn btn-sm">${icon('sparkles', 13)} Auto Hook</button>
+                <button type="button" id="stAddLineBtn" class="btn btn-sm">${icon('plus', 13)} Add Line</button>
               </div>
             </div>
             <div id="stLinesList" class="lines">${linesHtml}</div>
@@ -1877,12 +1891,12 @@ function renderStudioTab() {
 
       <div class="studio-footer">
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-sm" id="stBackBtn">← Back to ${esc(studioDraft.sourceKind === 'new_link' ? 'Queue' : studioDraft.sourceKind)}</button>
+          <button type="button" class="btn btn-sm" id="stBackBtn">${icon('arrowLeft', 13)} Back to ${esc(studioDraft.sourceKind === 'new_link' ? 'Queue' : studioDraft.sourceKind)}</button>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${studioDraft.sourceKind !== 'approved' ? `<button type="button" class="btn btn-sm" id="stSaveQueueBtn">${studioDraft.sourceKind === 'new_link' ? '+ Send to Queue' : 'Save In Queue 💾'}</button>` : ''}
-          ${studioDraft.sourceKind !== 'declined' ? `<button type="button" class="btn btn-decline btn-sm" id="stDeclineBtn">Decline ✕</button>` : `<button type="button" class="btn btn-sm" id="stSaveDeclinedBtn">Save Declined Edits 💾</button>`}
-          ${studioDraft.sourceKind === 'approved' ? `<button type="button" class="btn btn-approve" id="stSaveApprovedBtn">Save Episode Clip Edits ✓</button>` : `<button type="button" class="btn btn-approve" id="stApproveBtn">Save &amp; Approve to Episode ${currentTrack().activeEpisode?.number || 1} ✓</button>`}
+          ${studioDraft.sourceKind !== 'approved' ? `<button type="button" class="btn btn-sm" id="stSaveQueueBtn">${studioDraft.sourceKind === 'new_link' ? `${icon('plus', 13)} Send to Queue` : `${icon('save', 13)} Save In Queue`}</button>` : ''}
+          ${studioDraft.sourceKind !== 'declined' ? `<button type="button" class="btn btn-decline btn-sm" id="stDeclineBtn">${icon('x', 13)} Decline</button>` : `<button type="button" class="btn btn-sm" id="stSaveDeclinedBtn">${icon('save', 13)} Save Declined</button>`}
+          ${studioDraft.sourceKind === 'approved' ? `<button type="button" class="btn btn-approve" id="stSaveApprovedBtn">${icon('check', 14)} Save Episode Edits</button>` : `<button type="button" class="btn btn-approve" id="stApproveBtn">${icon('check', 14)} Approve to Ep ${currentTrack().activeEpisode?.number || 1}</button>`}
         </div>
       </div>
     </div>`;
@@ -2097,8 +2111,8 @@ function renderCardMedia(item) {
       ${playerHtml}
       <div class="card-splices-wrap">
         <div class="section-head" style="margin-bottom:5px">
-          <span>✂️ Splices (<span class="card-splices-count">${splices.length}</span>) · <code>MM:SS</code> or sec</span>
-          <button type="button" class="btn btn-sm card-add-splice">+ Add Splice</button>
+          <span>${icon('scissors', 12)} Splices (<span class="card-splices-count">${splices.length}</span>) · <code>MM:SS</code> or sec</span>
+          <button type="button" class="btn btn-sm card-add-splice">${icon('plus', 12)} Add Splice</button>
         </div>
         <div class="splices-list">
           ${splices.map((sp) => buildSpliceRowHtml(sp)).join('')}
@@ -2121,12 +2135,12 @@ function renderMemeCard(item, tabKind, extraCtx = {}) {
     const prio = scoreCandidatePotential(item, dup);
     const tierCls = prio.score >= 76 ? 'high' : prio.score >= 56 ? 'solid' : 'check';
     const tip = (prio.factors || []).join(' · ') || 'Heuristic signal';
-    prioHtml = `<span class="prio-pill ${tierCls}" title="${esc(tip)}">🔥 ${prio.score}</span>`;
+    prioHtml = `<span class="prio-pill ${tierCls}" data-tooltip="${esc(tip)}">${icon('flame', 11)} ${prio.score}</span>`;
     if (dup) {
       const ex = dup.existing || {};
       dupHtml = `
         <div class="dup-banner">
-          <span>⚠ Possible duplicate (${dup.similarity}% similar · <b>${esc(ex.location || '')}</b>: ${esc((ex.item?.title || '').slice(0, 50))})</span>
+          <span>${icon('alertTriangle', 13)} Possible duplicate (${dup.similarity}% similar · <b>${esc(ex.location || '')}</b>: ${esc((ex.item?.title || '').slice(0, 46))})</span>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn btn-sm dup-view-existing" data-bucket="${esc(ex.bucket || '')}" data-ep-id="${esc(ex.episodeId || '')}" data-id="${esc(ex.item?.id || '')}">View Existing</button>
             <button type="button" class="btn btn-sm dup-keep-anyway" data-id="${esc(item.id)}">Keep Anyway</button>
@@ -2136,27 +2150,40 @@ function renderMemeCard(item, tabKind, extraCtx = {}) {
   }
 
   let actionButtons = `
-    <button type="button" class="btn btn-sm btn-star do-toggle-fav ${isFav ? 'active' : ''}" title="${isFav ? 'Remove from Favorites' : 'Star to Favorites'}">${isFav ? '★' : '☆'}</button>
-    <button type="button" class="btn btn-primary btn-sm do-open-studio">Open in Studio 🎛️</button>`;
+    <button type="button" class="btn btn-sm btn-star do-toggle-fav ${isFav ? 'active' : ''}" data-tooltip="${isFav ? 'Remove from Favorites' : 'Favorite'}" aria-label="Toggle favorite">${icon('star', 13)}</button>
+    <button type="button" class="btn btn-sm do-open-studio">${icon('sliders', 13)} Studio</button>`;
   if (tabKind === 'queue') {
     actionButtons += `
-      <button type="button" class="btn btn-sm add-line">+ Line</button>
-      <button type="button" class="btn btn-decline do-decline">Decline ✕</button>
-      <button type="button" class="btn btn-approve do-approve">Approve ${isPh ? 'Pinoy Clip' : 'for Edit'} ✓</button>`;
+      <button type="button" class="btn btn-sm do-toggle-card-details" aria-expanded="false">Details ${icon('chevronDown', 12)}</button>
+      <button type="button" class="btn btn-decline btn-sm do-decline">${icon('x', 13)} Decline</button>
+      <button type="button" class="btn btn-approve btn-sm do-approve">${icon('check', 13)} Approve</button>`;
   } else if (tabKind === 'approved') {
     actionButtons += `
-      <button type="button" class="btn btn-sm add-line">+ Line</button>
-      <button type="button" class="btn btn-approve btn-sm do-save-approved">Save Edits ✓</button>
-      <button type="button" class="btn btn-decline btn-sm do-remove">Remove</button>`;
+      <button type="button" class="btn btn-sm add-line">${icon('plus', 12)} Line</button>
+      <button type="button" class="btn btn-approve btn-sm do-save-approved">${icon('check', 13)} Save</button>
+      <button type="button" class="btn btn-decline btn-sm do-remove">${icon('trash', 13)} Remove</button>`;
   } else {
     actionButtons += `
-      <button type="button" class="btn btn-sm do-restore">Restore to Queue ↺</button>
-      <button type="button" class="btn btn-approve btn-sm do-approve-declined">Approve Anyway ✓</button>
-      <button type="button" class="btn btn-decline btn-sm do-delete-declined">Delete Permanently ✕</button>`;
+      <button type="button" class="btn btn-sm do-restore">${icon('rotateCcw', 13)} Restore</button>
+      <button type="button" class="btn btn-approve btn-sm do-approve-declined">${icon('check', 13)} Approve</button>
+      <button type="button" class="btn btn-decline btn-sm do-delete-declined">${icon('trash', 13)} Delete</button>`;
   }
 
+  const wmTotal = (item.watermarks || []).length + (item.splices || []).reduce((a, s) => a + (s.watermarks?.length || 0), 0);
+  const metaParts = [
+    String(item.platform || 'web').toUpperCase(),
+    item.subsource || null,
+    item.mediaType === 'video' ? 'video' : 'image',
+    item.addedByLink ? 'pasted link' : null,
+    (item.fxTags || []).length ? `${item.fxTags.length} FX` : null,
+    (item.sfxTags || []).length ? `${item.sfxTags.length} SFX` : null,
+    wmTotal ? `${wmTotal} WM mask` : null,
+  ].filter(Boolean);
+
+  const extraFieldsClass = tabKind === 'queue' ? 'card-extra-fields hidden' : 'card-extra-fields';
+
   return `
-    <div class="card" data-id="${esc(item.id)}">
+    <div class="card ${listDensity === 'compact' ? 'density-compact' : ''}" data-id="${esc(item.id)}">
       ${renderCardMedia(item)}
       <div>
         ${dupHtml}
@@ -2165,62 +2192,60 @@ function renderMemeCard(item, tabKind, extraCtx = {}) {
             <input type="checkbox" class="card-select-chk" data-id="${esc(item.id)}" ${selectedIds.has(item.id) ? 'checked' : ''} />
           </label>
           ${prioHtml}
-          <span class="pill ${item.mediaType === 'video' ? 'video' : ''}">${esc((item.mediaType || 'video').toUpperCase())}</span>
-          <span class="pill p-${esc(item.platform)}">${esc(item.platform)} · ${esc(item.subsource || '')}</span>
-          ${item.addedByLink ? '<span class="pill">PASTED LINK</span>' : ''}
-          ${(item.fxTags || []).length ? `<span class="pill">FX: ${item.fxTags.length}</span>` : ''}
-          ${(item.sfxTags || []).length ? `<span class="pill">SFX: ${item.sfxTags.length}</span>` : ''}
-          ${((item.watermarks || []).length || (item.splices || []).some((s) => (s.watermarks || []).length)) ? `<span class="pill">🪄 Watermarks: ${(item.watermarks || []).length + (item.splices || []).reduce((a, s) => a + (s.watermarks?.length || 0), 0)}</span>` : ''}
-          ${item.sourceUrl ? `<a href="${esc(item.sourceUrl)}" target="_blank" style="color:var(--muted);font-size:0.75rem;text-decoration:none">Open source ↗</a>` : ''}
+          <span class="meta-line">${esc(metaParts.join(' · '))}</span>
+          ${item.sourceUrl ? `<a class="meta-link" href="${esc(item.sourceUrl)}" target="_blank">${icon('externalLink', 12)} Source</a>` : ''}
         </div>
         <input type="text" class="title-edit f-title" value="${esc(item.title)}" />
-        <div class="fields">
-          <label class="field">${isPh ? 'Pinoy Humor Style' : 'Humor Archetype'}
-            <select class="f-archetype">
-              ${humorsList.map((h) => `<option value="${esc(h.id)}" ${item.archetype === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}
-            </select>
-          </label>
-          <label class="field">Edit Style
-            <select class="f-reveal">
-              ${
-                isPh
-                  ? ['video_clip', 'pinoy_fast_cut', 'pinoy_subtitled_clip', 'pinoy_reaction_duet', 'split_screen_reaction']
-                      .map((r) => `<option value="${r}" ${item.revealMode === r ? 'selected' : ''}>${r}</option>`)
-                      .join('')
-                  : ['crop_reveal', 'comment_chain', 'text_reveal', 'cursed_cutaway', 'video_clip', 'split_screen_reaction']
-                      .map((r) => `<option value="${r}" ${item.revealMode === r ? 'selected' : ''}>${r}</option>`)
-                      .join('')
-              }
-            </select>
-          </label>
-          <label class="field">Target Format
-            <select class="f-format">
-              ${['both', '9:16', '16:9'].map((f) => `<option value="${f}" ${item.formatTarget === f ? 'selected' : ''}>${f}</option>`).join('')}
-            </select>
-          </label>
-          ${
-            !isPh
-              ? `<label class="field">Reaction Cutaway
-                  <select class="f-cutaway">
-                    ${['none', 'elon_stare', 'uncanny_cat', 'stretched_mouth', 'blind_sage', 'bishop_piece'].map((c) => `<option value="${c}" ${item.reactionCutaway === c ? 'selected' : ''}>${c}</option>`).join('')}
-                  </select>
-                </label>`
-              : ''
-          }
+        <div class="${extraFieldsClass}">
+          <div class="fields" style="margin-top:8px">
+            <label class="field">${isPh ? 'Pinoy Humor Style' : 'Humor Archetype'}
+              <select class="f-archetype">
+                ${humorsList.map((h) => `<option value="${esc(h.id)}" ${item.archetype === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}
+              </select>
+            </label>
+            <label class="field">Edit Style
+              <select class="f-reveal">
+                ${
+                  isPh
+                    ? ['video_clip', 'pinoy_fast_cut', 'pinoy_subtitled_clip', 'pinoy_reaction_duet', 'split_screen_reaction']
+                        .map((r) => `<option value="${r}" ${item.revealMode === r ? 'selected' : ''}>${r}</option>`)
+                        .join('')
+                    : ['crop_reveal', 'comment_chain', 'text_reveal', 'cursed_cutaway', 'video_clip', 'split_screen_reaction']
+                        .map((r) => `<option value="${r}" ${item.revealMode === r ? 'selected' : ''}>${r}</option>`)
+                        .join('')
+                }
+              </select>
+            </label>
+            <label class="field">Target Format
+              <select class="f-format">
+                ${['both', '9:16', '16:9'].map((f) => `<option value="${f}" ${item.formatTarget === f ? 'selected' : ''}>${f}</option>`).join('')}
+              </select>
+            </label>
+            ${
+              !isPh
+                ? `<label class="field">Reaction Cutaway
+                    <select class="f-cutaway">
+                      ${['none', 'elon_stare', 'uncanny_cat', 'stretched_mouth', 'blind_sage', 'bishop_piece'].map((c) => `<option value="${c}" ${item.reactionCutaway === c ? 'selected' : ''}>${c}</option>`).join('')}
+                    </select>
+                  </label>`
+                : ''
+            }
+          </div>
+
+          <div class="comment-box">
+            <label class="field">Editor Notes
+              <textarea class="f-user-comment" placeholder="Notes or instructions for editing this item...">${esc(item.userComment || '')}</textarea>
+            </label>
+          </div>
+
+          ${buildTagsCollectionsBarHtml(item, esc)}
+
+          <div style="font-size:11.5px;color:var(--muted);margin:6px 0 5px">${
+            isPh ? 'Clip Notes / Spoken Hook:' : 'TTS Script & Voice Presets:'
+          }</div>
+          <div class="lines">${linesHtml}</div>
+          ${tabKind === 'queue' ? `<div style="margin-bottom:8px"><button type="button" class="btn btn-sm add-line">${icon('plus', 12)} Add TTS Line</button></div>` : ''}
         </div>
-
-        <div class="comment-box">
-          <label class="field">💬 Your Comment / Edit Instructions for Agent
-            <textarea class="f-user-comment" placeholder="Tell me what you want on this specific clip/img...">${esc(item.userComment || '')}</textarea>
-          </label>
-        </div>
-
-        ${buildTagsCollectionsBarHtml(item, esc)}
-
-        <div style="font-size:0.75rem;color:var(--muted);margin:6px 0 5px">${
-          isPh ? 'Clip Notes / Spoken Hook:' : 'TTS Script & Voice Presets:'
-        }</div>
-        <div class="lines">${linesHtml}</div>
         <div class="actions">${actionButtons}</div>
       </div>
     </div>`;
@@ -2236,25 +2261,23 @@ function renderEpisodesTab() {
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
         <div>
-          <h2 style="margin:0 0 4px">${langMode === 'ph' ? '🇵🇭 Pinoy Episodes Archive' : '🇺🇸 EN Episodes Archive'}</h2>
-          <p style="margin:0">Active Draft: <b>Episode ${activeNum} - ${esc(active?.customSummary ? active.summary : generateLocalSummary(modeApproved()))}</b> (${modeApproved().length} clips, ${active?.saved ? 'Saved' : 'Unsaved'})</p>
+          <h2 style="margin:0 0 3px">${langMode === 'ph' ? 'Pinoy Episodes Archive' : 'EN Episodes Archive'}</h2>
+          <p style="margin:0">Active Draft: <b>Episode ${activeNum} - ${esc(active?.customSummary ? active.summary : generateLocalSummary(modeApproved()))}</b> · ${modeApproved().length} clips · ${active?.saved ? 'Saved' : 'Unsaved'}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-approve btn-sm" id="epTabSaveBtn">Save Active Episode 💾</button>
-          <button type="button" class="btn btn-sm" id="epTabNewBtn">+ Start New Episode</button>
+          <button type="button" class="btn btn-approve btn-sm" id="epTabSaveBtn">${icon('save', 13)} Save Active Episode</button>
+          <button type="button" class="btn btn-sm" id="epTabNewBtn">${icon('plus', 13)} Start New Episode</button>
         </div>
       </div>
     </div>`;
 
   if (!saved.length) {
-    return `${headerPanel}<div class="empty">
-      <b>No Saved ${langMode === 'ph' ? 'Pinoy' : 'EN'} Episodes Yet</b><br/>
-      <span style="color:var(--muted)">Approve clips into your current Episode Pack and click <b>Save Episode 💾</b> to lock Episode 1 into this archive.</span>
-      <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-        <button type="button" id="epEmptyGoApprovedBtn" class="btn btn-primary btn-sm">📦 View Current Episode</button>
-        <button type="button" id="epEmptyGoHuntBtn" class="btn btn-sm">🔎 Hunt Clips →</button>
-      </div>
-    </div>`;
+    return `${headerPanel}${renderEmptyStateHtml({
+      iconName: 'film',
+      title: `No Saved ${langMode === 'ph' ? 'Pinoy' : 'EN'} Episodes Yet`,
+      subtitle: 'Approve clips into your current Episode Pack and click Save Episode to archive Episode 1.',
+      actionsHtml: `<button type="button" id="epEmptyGoApprovedBtn" class="btn btn-primary btn-sm">${icon('layers', 13)} View Episode Pack</button><button type="button" id="epEmptyGoHuntBtn" class="btn btn-sm">${icon('search', 13)} Hunt Clips</button>`,
+    })}`;
   }
 
   const cards = saved
@@ -2462,12 +2485,12 @@ function renderBatchBar() {
   const isApproved = activeTab === 'approved';
   bar.classList.remove('hidden');
   bar.innerHTML = `
-    <span style="font-size:0.8rem;font-weight:700">${ids.length} selected</span>
-    ${isQueue ? `<button type="button" id="batchApproveBtn" class="btn btn-approve btn-sm">✓ Approve (${ids.length})</button>` : ''}
-    ${isQueue ? `<button type="button" id="batchDeclineBtn" class="btn btn-decline btn-sm">✕ Decline</button>` : ''}
-    ${!isApproved ? `<button type="button" id="batchEpBtn" class="btn btn-approve btn-sm">+ Add to Ep ${currentTrack().activeEpisode?.number || 1}</button>` : ''}
-    <button type="button" id="batchFavBtn" class="btn btn-star btn-sm">☆ Star All</button>
-    <button type="button" id="batchTagBtn" class="btn btn-sm"># Tag</button>
+    <span style="font-size:12.5px;font-weight:600">${ids.length} selected</span>
+    ${isQueue ? `<button type="button" id="batchApproveBtn" class="btn btn-approve btn-sm">${icon('check', 13)} Approve (${ids.length})</button>` : ''}
+    ${isQueue ? `<button type="button" id="batchDeclineBtn" class="btn btn-decline btn-sm">${icon('x', 13)} Decline</button>` : ''}
+    ${!isApproved ? `<button type="button" id="batchEpBtn" class="btn btn-approve btn-sm">${icon('plus', 13)} Add to Ep ${currentTrack().activeEpisode?.number || 1}</button>` : ''}
+    <button type="button" id="batchFavBtn" class="btn btn-star btn-sm">${icon('star', 13)} Star</button>
+    <button type="button" id="batchTagBtn" class="btn btn-sm">${icon('tag', 13)} Tag</button>
     <button type="button" id="batchClearBtn" class="btn btn-sm">Clear</button>
   `;
 }
@@ -2476,6 +2499,8 @@ function render() {
   document.body.classList.toggle('studio-focus', activeTab === 'studio' && studioFocusMode);
   const navTab = activeTab === 'review' ? 'queue' : activeTab;
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
+  const mobMap = { home: 'home', queue: 'queue', review: 'queue', approved: 'approved', studio: 'studio', favorites: 'favorites', library: 'favorites', episodes: 'episodes' };
+  document.querySelectorAll('.mob-nav-btn[data-mob-tab]').forEach((b) => b.classList.toggle('active', b.dataset.mobTab === (mobMap[activeTab] || activeTab)));
   const hero = document.getElementById('heroConsole');
   hero.classList.toggle('hidden', activeTab !== 'queue');
   renderBatchBar();
@@ -2541,6 +2566,7 @@ function render() {
       recentEpisodes: [...(track.savedEpisodes || [])].sort((a, b) => b.number - a.number),
       activeEpNumber: track.activeEpisode?.number || getNextEpNumClient(track),
       openPickerId,
+      density: listDensity,
       esc,
       renderPlayerHtml,
     });
@@ -2551,11 +2577,12 @@ function render() {
     const declinedItems = modeDeclined();
     const declinedHtml = declinedItems.length
       ? `<div id="cardsListWrap">${buildCardsListHtml(declinedItems, 'declined')}</div>`
-      : `<div class="empty">
-          <b>Declined Archive Is Empty</b><br/>
-          <span style="color:var(--muted)">Clips you decline during Review land here safely so you can recover or permanently clear them later.</span>
-          <div style="margin-top:12px"><button type="button" id="decEmptyHuntBtn" class="btn btn-sm">🔎 Back to Queue</button></div>
-        </div>`;
+      : renderEmptyStateHtml({
+          iconName: 'trash',
+          title: 'Declined Archive Is Empty',
+          subtitle: 'Clips declined during Review appear here so you can recover or permanently delete them.',
+          actionsHtml: `<button type="button" id="decEmptyHuntBtn" class="btn btn-sm">${icon('inbox', 13)} Back to Queue</button>`,
+        });
     const results =
       librarySubview === 'search'
         ? searchGlobalLibrary(libQuery, { bucket: libBucket, collection: libCol, tag: libTag }, state)
@@ -2598,21 +2625,21 @@ function render() {
     const health = computeEpisodeHealth(items, track.activeEpisode, langMode);
     topBar = `
       ${renderEpisodeHealthPanel(health, track.activeEpisode, esc)}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <span style="font-size:0.78rem;color:var(--muted)"><b>Episode ${epNum} - ${esc(track.activeEpisode?.customSummary ? track.activeEpisode.summary : generateLocalSummary(items))}</b></span>
+      <div class="view-header-bar">
+        <span style="font-size:12.5px;color:var(--muted)"><b>Episode ${epNum} - ${esc(track.activeEpisode?.customSummary ? track.activeEpisode.summary : generateLocalSummary(items))}</b></span>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" id="copyBriefBtn" class="btn btn-sm" ${items.length ? '' : 'disabled'}>📋 Copy Edit Brief</button>
-          <button type="button" id="downloadApprovedBtn" class="btn btn-primary btn-sm">Export ${filename} (Checked)</button>
+          <button type="button" id="copyBriefBtn" class="btn btn-sm" ${items.length ? '' : 'disabled'}>${icon('clipboard', 13)} Copy Edit Brief</button>
+          <button type="button" id="downloadApprovedBtn" class="btn btn-primary btn-sm">${icon('download', 13)} Export ${filename}</button>
         </div>
       </div>`;
   } else if (activeTab === 'queue' && items.length) {
     topBar = `
-      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <div class="view-header-bar">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <button type="button" id="openRapidBtn" class="btn btn-primary btn-sm">⚡ Rapid Review (${items.length})</button>
-          <label style="font-size:0.76rem;color:var(--muted);display:flex;align-items:center;gap:6px">
+          <button type="button" id="openRapidBtn" class="btn btn-primary btn-sm">${icon('zap', 13)} Rapid Review (${items.length})</button>
+          <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px">
             Sort:
-            <select id="queueSortSelect" style="width:auto;padding:5px 9px;font-size:0.76rem">
+            <select id="queueSortSelect" style="width:auto;height:28px;font-size:12px">
               <option value="recommended" ${queueSortMode === 'recommended' ? 'selected' : ''}>Recommended</option>
               <option value="priority" ${queueSortMode === 'priority' ? 'selected' : ''}>Highest Potential</option>
               <option value="newest" ${queueSortMode === 'newest' ? 'selected' : ''}>Newest</option>
@@ -2621,16 +2648,26 @@ function render() {
             </select>
           </label>
         </div>
-        <button id="clearQueueBtn" class="btn btn-sm">Clear ${isPh ? 'Pinoy' : 'EN'} Queue</button>
+        <button id="clearQueueBtn" class="btn btn-sm">${icon('trash', 13)} Clear ${isPh ? 'Pinoy' : 'EN'} Queue</button>
       </div>`;
   }
 
   if (!items.length) {
     const emptyHtml =
       activeTab === 'queue'
-        ? `<b>${isPh ? 'Pinoy Vid' : 'EN Meme'} Queue Is Empty</b><br/><span style="color:var(--muted)">Pick a quick preset above, type keywords to hunt, or drop a social URL directly.</span><div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button type="button" id="emptyQueueHuntBtn" class="btn btn-primary btn-sm">🔎 Hunt ${isPh ? 'Pinoy Vids' : 'Memes'}</button><button type="button" id="emptyQueueFavBtn" class="btn btn-sm">⭐ Browse Favorites</button></div>`
-        : `<b>This Episode Has No Clips Yet</b><br/><span style="color:var(--muted)">Approve candidates from Queue or pick saved keepers from Favorites to build your Episode.</span><div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button type="button" id="emptyEpQueueBtn" class="btn btn-primary btn-sm">⚡ Review Queue (${modeQueue().length})</button><button type="button" id="emptyEpFavBtn" class="btn btn-sm">⭐ Add from Favorites</button><button type="button" id="emptyEpStudioBtn" class="btn btn-sm">🎛️ Open Studio</button></div>`;
-    el.innerHTML = topBar + `<div class="empty">${emptyHtml}</div>`;
+        ? renderEmptyStateHtml({
+            iconName: 'inbox',
+            title: `${isPh ? 'Pinoy Vid' : 'EN Meme'} Queue Is Empty`,
+            subtitle: 'Choose a preset above, search with keywords, or paste a social URL to inspect.',
+            actionsHtml: `<button type="button" id="emptyQueueHuntBtn" class="btn btn-primary btn-sm">${icon('search', 13)} Hunt ${isPh ? 'Pinoy Vids' : 'Memes'}</button><button type="button" id="emptyQueueFavBtn" class="btn btn-sm">${icon('star', 13)} Favorites</button>`,
+          })
+        : renderEmptyStateHtml({
+            iconName: 'layers',
+            title: 'This Episode Has No Clips Yet',
+            subtitle: 'Approve candidates from Queue or assign saved keepers from Favorites.',
+            actionsHtml: `<button type="button" id="emptyEpQueueBtn" class="btn btn-primary btn-sm">${icon('zap', 13)} Review Queue (${modeQueue().length})</button><button type="button" id="emptyEpFavBtn" class="btn btn-sm">${icon('star', 13)} Add from Favorites</button><button type="button" id="emptyEpStudioBtn" class="btn btn-sm">${icon('sliders', 13)} Open Studio</button>`,
+          });
+    el.innerHTML = topBar + emptyHtml;
     return;
   }
 
@@ -2641,7 +2678,7 @@ function render() {
     <div class="list-toolbar">
       <div class="filter-pills">
         ${['all', 'image', 'video']
-          .map((t) => `<button type="button" class="filter-pill f-type-pill ${listFilterType === t ? 'active' : ''}" data-ftype="${t}">${t === 'all' ? `All (${items.length})` : t === 'image' ? '🖼️ Images' : '🎬 Videos'}</button>`)
+          .map((t) => `<button type="button" class="filter-pill f-type-pill ${listFilterType === t ? 'active' : ''}" data-ftype="${t}">${t === 'all' ? `All (${items.length})` : t === 'image' ? `${icon('image', 12)} Images` : `${icon('video', 12)} Videos`}</button>`)
           .join('')}
         <span style="width:1px;height:16px;background:var(--border-strong);margin:0 3px"></span>
         <button type="button" class="filter-pill f-plat-pill ${listFilterPlatform === 'all' ? 'active' : ''}" data-fplat="all">Any Source</button>
@@ -2650,7 +2687,11 @@ function render() {
           .join('')}
       </div>
       <div class="toolbar-right">
-        <input id="listFilterInput" class="toolbar-search" type="search" value="${esc(listFilterQuery)}" placeholder="Filter loaded cards..." />
+        <input id="listFilterInput" class="toolbar-search" type="search" value="${esc(listFilterQuery)}" placeholder="Filter loaded items..." />
+        <div class="segmented" role="group" aria-label="List Density">
+          <button type="button" class="seg-btn do-set-density ${listDensity === 'compact' ? 'active' : ''}" data-density="compact" data-tooltip="Compact view" aria-label="Compact density">${icon('list', 13)}</button>
+          <button type="button" class="seg-btn do-set-density ${listDensity === 'comfortable' ? 'active' : ''}" data-density="comfortable" data-tooltip="Comfortable view" aria-label="Comfortable density">${icon('grid', 13)}</button>
+        </div>
       </div>
     </div>
     ${
@@ -2661,6 +2702,11 @@ function render() {
 
   focusedCardIdx = -1;
   el.innerHTML = topBar + toolbarHtml + `<div id="cardsListWrap">${buildCardsListHtml(items, activeTab)}</div>`;
+}
+
+function closeMobileSidebar() {
+  document.getElementById('appSidebar')?.classList.remove('open');
+  document.getElementById('sidebarBackdrop')?.classList.add('hidden');
 }
 
 function switchTab(tabName) {
@@ -2675,8 +2721,11 @@ function switchTab(tabName) {
   selectedIds.clear();
   queueRenderLimit = 24;
   activeTab = target;
+  closeMobileSidebar();
   const navTab = target === 'review' ? 'queue' : target;
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
+  const mobMap = { home: 'home', queue: 'queue', review: 'queue', approved: 'approved', studio: 'studio', favorites: 'favorites', library: 'favorites', episodes: 'episodes' };
+  document.querySelectorAll('.mob-nav-btn[data-mob-tab]').forEach((b) => b.classList.toggle('active', b.dataset.mobTab === (mobMap[target] || target)));
   render();
 }
 
@@ -2757,7 +2806,7 @@ document.getElementById('quickSaveApprovedBtn').addEventListener('click', async 
     if (data.episodes) state.episodes = data.episodes;
     updateTabCounts();
     render();
-    showToast('Saved link straight into current Episode ✓');
+    showToast('Saved link straight into current Episode');
   } catch (err) {
     showToast(`Link error: ${err.message}`);
   } finally {
@@ -2814,7 +2863,7 @@ async function inspectUrlIntoStudioDraft(url, { forceTitleUpdate = false } = {})
     studioDraft.inspecting = false;
     setStatus('Studio preview loaded.');
     render();
-    showToast('Studio loaded preview ✓');
+    showToast('Studio loaded preview');
   } catch (err) {
     const nice = humanizeError(err, 'Could not inspect link');
     if (studioDraft) {
@@ -2878,22 +2927,28 @@ document.getElementById('huntBtn').addEventListener('click', async () => {
     showToast(nice.summary);
   } finally {
     btn.disabled = false;
-    document.getElementById('huntBtnLabel').textContent = langMode === 'ph' ? 'Hunt Pinoy Vids' : 'Hunt Memes';
+    document.getElementById('huntBtnLabel').textContent = langMode === 'ph' ? 'Hunt Pinoy' : 'Hunt';
   }
 });
 
 // ---------------- STUDIO & CONTENT INTERACTIONS ----------------
 function collectCardEdits(card) {
   const splices = readSplicesFrom(card);
-  const updates = {
-    title: card.querySelector('.f-title')?.value.trim() || '',
-    archetype: card.querySelector('.f-archetype').value,
-    revealMode: card.querySelector('.f-reveal').value,
-    formatTarget: card.querySelector('.f-format').value,
-    reactionCutaway: card.querySelector('.f-cutaway')?.value || 'none',
-    userComment: card.querySelector('.f-user-comment')?.value.trim() || '',
-    lines: readLinesFrom(card),
-  };
+  const updates = {};
+  const titleEl = card.querySelector('.f-title');
+  if (titleEl) updates.title = titleEl.value.trim();
+  const archEl = card.querySelector('.f-archetype');
+  if (archEl) updates.archetype = archEl.value;
+  const revEl = card.querySelector('.f-reveal');
+  if (revEl) updates.revealMode = revEl.value;
+  const fmtEl = card.querySelector('.f-format');
+  if (fmtEl) updates.formatTarget = fmtEl.value;
+  const cutEl = card.querySelector('.f-cutaway');
+  if (cutEl) updates.reactionCutaway = cutEl.value || 'none';
+  const comEl = card.querySelector('.f-user-comment');
+  if (comEl) updates.userComment = comEl.value.trim();
+  const linesList = card.querySelector('.lines');
+  if (linesList && card.querySelector('.line-row')) updates.lines = readLinesFrom(card);
   if (splices.length) {
     updates.splices = splices;
     updates.clipStart = splices[0].start;
@@ -2963,7 +3018,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       studioFocusMode = !studioFocusMode;
       document.body.classList.toggle('studio-focus', studioFocusMode);
       e.target.classList.toggle('btn-primary', studioFocusMode);
-      e.target.textContent = studioFocusMode ? '⛶ Exit Focus' : '⛶ Focus Mode';
+      e.target.innerHTML = `${icon(studioFocusMode ? 'minimize' : 'maximize', 13)} ${studioFocusMode ? 'Exit Focus' : 'Focus'}`;
       showToast(studioFocusMode ? 'Studio Focus Mode on — chrome hidden' : 'Studio Focus Mode off');
       return;
     }
@@ -2973,7 +3028,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       await toggleFavoriteItem(studioDraft.item);
       const favNow = isItemFavorite(studioDraft.item.id);
       e.target.classList.toggle('active', favNow);
-      e.target.textContent = favNow ? '★ Starred' : '☆ Favorite';
+      e.target.innerHTML = `${icon('star', 13)} ${favNow ? 'Starred' : 'Favorite'}`;
       return;
     }
 
@@ -2983,7 +3038,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       for (const sp of it.splices || []) sp.muteAudio = muteAll;
       studioDraft.dirty = true;
       render();
-      showToast(muteAll ? '🔇 Muted audio on all splices' : '🔊 Restored audio on all splices');
+      showToast(muteAll ? 'Muted audio on all splices' : 'Restored audio on all splices');
       return;
     }
 
@@ -2995,7 +3050,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
         sp.muteAudio = !sp.muteAudio;
         studioDraft.dirty = true;
         e.target.classList.toggle('btn-decline', Boolean(sp.muteAudio));
-        e.target.textContent = sp.muteAudio ? '🔇 Muted' : '🔊 Keep Audio';
+        e.target.innerHTML = `${icon(sp.muteAudio ? 'volumeX' : 'volume2', 13)} ${sp.muteAudio ? 'Muted' : 'Keep Audio'}`;
         updateStudioSplicerUi({ rebuildRows: true });
       }
       return;
@@ -3049,7 +3104,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       if (sp) {
         const mute = Boolean(sp.muteAudio) || (it.fxTags || []).includes('mute_original_audio');
         jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end, mute);
-        showToast(`▶ Playing Splice #${idx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})${sp.muteAudio ? ' 🔇' : ''}`);
+        showToast(`Playing Splice #${idx + 1} (${formatTimeSec(sp.start)} -> ${formatTimeSec(sp.end)})${sp.muteAudio ? ' · muted' : ''}`);
       }
       return;
     }
@@ -3088,7 +3143,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       it.splices.splice(idx + 1, 0, { id: `sp_${it.splices.length + 1}`, start: mid, end: origEnd, role: sp.role || 'main', note: sp.note ? `${sp.note} (pt 2)` : '' });
       studioDraft.dirty = true;
       updateStudioSplicerUi({ rebuildRows: true });
-      showToast(`Split splice #${idx + 1} at ${formatTimeSec(mid)}s ✓`);
+      showToast(`Split splice #${idx + 1} at ${formatTimeSec(mid)}s`);
       return;
     }
 
@@ -3107,7 +3162,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
         }
         studioDraft.dirty = true;
         updateStudioSplicerUi({ rebuildRows: true });
-        showToast(`Marked Splice #${idx + 1}: ${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)} ✓`);
+        showToast(`Marked Splice #${idx + 1}: ${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)}`);
       } else {
         showToast('Press Play on the video first (or type exact MM:SS timestamps below).');
       }
@@ -3120,7 +3175,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       if (sp) {
         const mute = Boolean(sp.muteAudio) || (it.fxTags || []).includes('mute_original_audio');
         jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end, mute);
-        showToast(`▶ Playing Splice #${studioDraft.activeSpliceIdx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})${sp.muteAudio ? ' 🔇' : ''}`);
+        showToast(`Playing Splice #${studioDraft.activeSpliceIdx + 1} (${formatTimeSec(sp.start)} -> ${formatTimeSec(sp.end)})${sp.muteAudio ? ' · muted' : ''}`);
       }
       return;
     }
@@ -3143,7 +3198,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
               else ytPlayer.unMute?.();
             }
           }
-          showToast(sp.muteAudio ? `🔇 Sound removed on Splice #${idx + 1}` : `🔊 Sound restored on Splice #${idx + 1}`);
+          showToast(sp.muteAudio ? `Sound removed on Splice #${idx + 1}` : `Sound restored on Splice #${idx + 1}`);
         }
         return;
       }
@@ -3155,7 +3210,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
         if (sp) {
           const mute = Boolean(sp.muteAudio) || (it.fxTags || []).includes('mute_original_audio');
           jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end, mute);
-          showToast(`▶ Playing Splice #${idx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})${sp.muteAudio ? ' 🔇' : ''}`);
+          showToast(`Playing Splice #${idx + 1} (${formatTimeSec(sp.start)} -> ${formatTimeSec(sp.end)})${sp.muteAudio ? ' · muted' : ''}`);
         }
         return;
       }
@@ -3290,7 +3345,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
             studioDraft.originalId = data.item.id;
             studioDraft.item = normalizeItemForStudio(data.item);
             studioDraft.dirty = false;
-            showToast('Saved link into current Episode ✓');
+            showToast('Saved link into current Episode');
             recordLocalActivity(`Added link "${data.item.title || 'Clip'}" to Episode`);
             scheduleAutosaveSnapshot('Studio link added');
           } else {
@@ -3299,7 +3354,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
             studioDraft.originalId = data.item.id;
             studioDraft.item = normalizeItemForStudio(data.item);
             studioDraft.dirty = false;
-            showToast('Added link to Review Queue ✓');
+            showToast('Added link to Review Queue');
             recordLocalActivity(`Queued link "${data.item.title || 'Clip'}"`);
           }
           updateTabCounts();
@@ -3323,7 +3378,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
         studioDraft.dirty = false;
         updateTabCounts();
         render();
-        showToast('Saved Studio edits ✓');
+        showToast('Saved Studio edits');
         recordLocalActivity(`Edited Studio clip "${it.title || id}"`);
         scheduleAutosaveSnapshot('Studio clip save');
         enqueueSync(() =>
@@ -3341,7 +3396,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
         if (idx >= 0) state.queue[idx] = { ...state.queue[idx], ...updates };
         studioDraft.dirty = false;
         render();
-        showToast('Saved edits in Queue ✓');
+        showToast('Saved edits in Queue');
         enqueueSync(() =>
           fetch('/api/decide', {
             method: 'POST',
@@ -3354,7 +3409,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
         if (idx >= 0) state.declined[idx] = { ...state.declined[idx], ...updates };
         studioDraft.dirty = false;
         render();
-        showToast('Saved edits in Declined ✓');
+        showToast('Saved edits in Declined');
         enqueueSync(() =>
           fetch('/api/decide', {
             method: 'POST',
@@ -3377,7 +3432,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
         render();
         recordLocalActivity(`Approved "${it.title || id}" from Studio`);
         scheduleAutosaveSnapshot('Studio approve');
-        showToast('Saved & Approved into current Episode ✓', {
+        showToast('Saved & Approved into current Episode', {
           undo: async () => {
             if (currentMode === 'ph') state.approvedPinoy = state.approvedPinoy.filter((x) => x.id !== id);
             else state.approved = state.approved.filter((x) => x.id !== id);
@@ -3486,7 +3541,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     if (e.target.classList.contains('ep-load-btn')) {
       try {
         await callEpisodesApi({ action: 'load_episode', episodeId: epId });
-        showToast(`Loaded "${epObj.name}" into Approved Pack ✓`);
+        showToast(`Loaded "${epObj.name}" into Approved Pack`);
         switchTab('approved');
       } catch (err) {
         showToast(err.message);
@@ -3496,7 +3551,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       if (next === null || !next.trim()) return;
       try {
         await callEpisodesApi({ action: 'rename_episode', episodeId: epId, customSummary: next.trim() });
-        showToast('Renamed episode ✓');
+        showToast('Renamed episode');
         render();
       } catch (err) {
         showToast(err.message);
@@ -3622,7 +3677,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       updateTabCounts();
       render();
       recordLocalActivity(`Added "${clip.title || clipId}" to ${data.targetName || 'Episode'}`);
-      showToast(`Added to ${data.targetName || 'Episode'} ✓`);
+      showToast(`Added to ${data.targetName || 'Episode'}`);
     } catch (err) {
       showToast(humanizeError(err, 'Could not add clip to episode').summary);
     }
@@ -3669,7 +3724,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     if (epId) {
       try {
         await callEpisodesApi({ action: 'load_episode', episodeId: epId });
-        showToast('Loaded Episode into workspace ✓');
+        showToast('Loaded Episode into workspace');
         switchTab('approved');
       } catch (err) {
         showToast(err.message);
@@ -3811,12 +3866,12 @@ document.getElementById('content').addEventListener('click', async (e) => {
       }
       if (tid) await patchItemAcrossStores(tid, patch);
       render();
-      showToast('Re-resolved source media ✓');
+      showToast('Re-resolved source media');
     } catch (err) {
       const nice = humanizeError(err, 'Source still unavailable');
       showToast(nice.summary);
       btn.disabled = false;
-      btn.textContent = '↻ Retry Resolve';
+      btn.innerHTML = `${icon('rotateCcw', 13)} Retry Resolve`;
     }
     return;
   }
@@ -3868,7 +3923,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       render();
       recordLocalActivity(`Rapid Approved "${snap.title || id}"`);
       scheduleAutosaveSnapshot('Rapid review approve');
-      showToast(`Approved "${(snap.title || 'clip').slice(0, 32)}" ✓`, {
+      showToast(`Approved "${(snap.title || 'clip').slice(0, 32)}"`, {
         undo: async () => {
           if (currentMode === 'ph') state.approvedPinoy = state.approvedPinoy.filter((x) => x.id !== id);
           else state.approved = state.approved.filter((x) => x.id !== id);
@@ -3984,7 +4039,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     const text = buildApprovedMarkdownBrief(items);
     try {
       await navigator.clipboard.writeText(text);
-      showToast('Copied Markdown Edit Brief to clipboard ✓');
+      showToast('Copied Markdown Edit Brief to clipboard');
     } catch {
       showToast('Clipboard blocked — use Download JSON instead.');
     }
@@ -4100,7 +4155,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     render();
     recordLocalActivity(`Added starred clip "${snap.title || id}" to Episode`);
     scheduleAutosaveSnapshot('Added favorite to episode');
-    showToast(`Added "${(snap.title || 'Favorite').slice(0, 32)}" to Episode ✓`, {
+    showToast(`Added "${(snap.title || 'Favorite').slice(0, 32)}" to Episode`, {
       undo: async () => {
         if (currentMode === 'ph') state.approvedPinoy = state.approvedPinoy.filter((x) => x.id !== id);
         else state.approved = state.approved.filter((x) => x.id !== id);
@@ -4139,6 +4194,25 @@ document.getElementById('content').addEventListener('click', async (e) => {
     if (cnt) cnt.textContent = String(list.querySelectorAll('.splice-row').length);
     return;
   }
+  const densityBtn = e.target.closest('.do-set-density');
+  if (densityBtn) {
+    listDensity = densityBtn.dataset.density === 'compact' ? 'compact' : 'comfortable';
+    savePrefs({ density: listDensity });
+    render();
+    return;
+  }
+  const detailsBtn = e.target.closest('.do-toggle-card-details');
+  if (detailsBtn) {
+    const cardEl = detailsBtn.closest('.card');
+    const extraEl = cardEl?.querySelector('.card-extra-fields');
+    if (extraEl) {
+      const opening = extraEl.classList.toggle('hidden') === false;
+      detailsBtn.setAttribute('aria-expanded', String(opening));
+      detailsBtn.innerHTML = `${opening ? 'Hide' : 'Details'} ${icon(opening ? 'chevronUp' : 'chevronDown', 12)}`;
+    }
+    return;
+  }
+
   const spRow = e.target.closest('.splice-row');
   if (spRow) {
     if (e.target.classList.contains('sp-del')) {
@@ -4153,9 +4227,9 @@ document.getElementById('content').addEventListener('click', async (e) => {
       const next = e.target.dataset.muted !== 'true';
       e.target.dataset.muted = next ? 'true' : 'false';
       e.target.classList.toggle('muted', next);
-      e.target.textContent = next ? '🔇' : '🔊';
-      e.target.title = next ? 'Sound Removed (Muted)' : 'Remove Sound';
-      showToast(next ? '🔇 Splice audio will be removed' : '🔊 Splice audio kept');
+      e.target.innerHTML = icon(next ? 'volumeX' : 'volume2', 14);
+      e.target.setAttribute('data-tooltip', next ? 'Audio Muted' : 'Mute Splice Audio');
+      showToast(next ? 'Splice audio muted' : 'Splice audio kept');
       return;
     }
     if (e.target.classList.contains('sp-play')) {
@@ -4204,7 +4278,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     recordLocalActivity(`Approved "${snapCopy.title || id}" into Episode`);
     scheduleAutosaveSnapshot('Approved clip');
     const currentMode = langMode;
-    showToast(`Approved into Episode ${currentTrack().activeEpisode?.number || 1} ✓`, {
+    showToast(`Approved into Episode ${currentTrack().activeEpisode?.number || 1}`, {
       undo: async () => {
         if (currentMode === 'ph') state.approvedPinoy = state.approvedPinoy.filter((x) => x.id !== id);
         else state.approved = state.approved.filter((x) => x.id !== id);
@@ -4272,7 +4346,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       state.episodes[langMode].activeEpisode.dirty = true;
     }
     updateTabCounts();
-    showToast('Saved edits ✓');
+    showToast('Saved edits');
     recordLocalActivity(`Updated clip "${updates.title || id}"`);
     scheduleAutosaveSnapshot('Card edit saved');
     const currentMode = langMode;
@@ -4347,7 +4421,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
         state.episodes[langMode].activeEpisode.dirty = true;
       }
       recordLocalActivity(`Approved "${prevDecSnap.title || id}" from Declined`);
-      showToast('Approved from Declined ✓', {
+      showToast('Approved from Declined', {
         undo: async () => {
           if (currentMode === 'ph') state.approvedPinoy = state.approvedPinoy.filter((x) => x.id !== id);
           else state.approved = state.approved.filter((x) => x.id !== id);
@@ -4366,7 +4440,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     } else {
       state.queue = [merged, ...state.queue];
       recordLocalActivity(`Restored "${prevDecSnap.title || id}" to Queue`);
-      showToast('Restored to Review Queue ↺', {
+      showToast('Restored to Review Queue', {
         undo: async () => {
           state.queue = state.queue.filter((x) => x.id !== id);
           state.declined = [prevDecSnap, ...state.declined.filter((x) => x.id !== id)];
@@ -4460,7 +4534,7 @@ document.getElementById('content').addEventListener('click', (e) => {
   if (e.target.id === 'stCropPreviewTrimBtn') {
     studioDraft.cropPreviewTrim = !studioDraft.cropPreviewTrim;
     e.target.classList.toggle('btn-primary', studioDraft.cropPreviewTrim);
-    e.target.textContent = studioDraft.cropPreviewTrim ? '✂️ Cropped View On' : '✂️ Preview Crop';
+    e.target.innerHTML = `${icon('crop', 13)} ${studioDraft.cropPreviewTrim ? 'Cropped View On' : 'Preview Crop'}`;
     updateStudioCropUi();
     return;
   }
@@ -4473,7 +4547,7 @@ document.getElementById('content').addEventListener('click', (e) => {
     const pills = document.getElementById('studioTimelinePills');
     if (pills) pills.innerHTML = buildStudioTimelinePillsHtml(studioDraft.item);
     document.getElementById('stUnsavedPill')?.classList.remove('hidden');
-    showToast(`Applied crop to all ${(studioDraft.item.splices || []).length} splices ✓`);
+    showToast(`Applied crop to all ${(studioDraft.item.splices || []).length} splices`);
     return;
   }
   if (e.target.id === 'stReuseLastCropBtn' && userPrefs.lastCrop) {
@@ -4485,7 +4559,7 @@ document.getElementById('content').addEventListener('click', (e) => {
     const pills = document.getElementById('studioTimelinePills');
     if (pills) pills.innerHTML = buildStudioTimelinePillsHtml(studioDraft.item);
     document.getElementById('stUnsavedPill')?.classList.remove('hidden');
-    showToast(`Applied saved crop to Splice #${studioDraft.activeSpliceIdx + 1} ✓`);
+    showToast(`Applied saved crop to Splice #${studioDraft.activeSpliceIdx + 1}`);
     return;
   }
   if (e.target.classList.contains('st-crop-preset')) {
@@ -4503,7 +4577,7 @@ document.getElementById('content').addEventListener('click', (e) => {
     const pills = document.getElementById('studioTimelinePills');
     if (pills) pills.innerHTML = buildStudioTimelinePillsHtml(studioDraft.item);
     document.getElementById('stUnsavedPill')?.classList.remove('hidden');
-    showToast(`Applied crop to Splice #${studioDraft.activeSpliceIdx + 1} ✓`);
+    showToast(`Applied crop to Splice #${studioDraft.activeSpliceIdx + 1}`);
   }
 });
 
@@ -4596,7 +4670,7 @@ document.getElementById('content').addEventListener('change', (e) => {
       card.style.left = `${clampedPct.toFixed(1)}%`;
     }
     if (timeEl) timeEl.textContent = formatClock(sec);
-    if (hintEl) hintEl.textContent = isScrubbingTimeline ? `Paused @ ${formatClock(sec)} ✓` : `Frame @ ${formatClock(sec)}`;
+    if (hintEl) hintEl.textContent = isScrubbingTimeline ? `Paused @ ${formatClock(sec)}` : `Frame @ ${formatClock(sec)}`;
 
     const now = performance.now();
     if (immediateSeek || now - lastInstantSeekAt >= 55) {
@@ -4696,7 +4770,7 @@ document.getElementById('content').addEventListener('change', (e) => {
       const sp = studioDraft.item.splices[targetBlockIdx];
       const mute = Boolean(sp.muteAudio) || (studioDraft.item.fxTags || []).includes('mute_original_audio');
       jumpPlayerTo(document.getElementById('studioPlayerFrame'), sp.start, sp.end, mute);
-      showToast(`▶ Playing Splice #${targetBlockIdx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})${sp.muteAudio ? ' 🔇' : ''}`);
+      showToast(`Playing Splice #${targetBlockIdx + 1} (${formatTimeSec(sp.start)} -> ${formatTimeSec(sp.end)})${sp.muteAudio ? ' · muted' : ''}`);
     } else {
       applyInstantSeek(scrubLastSec);
       const stageVid = document.getElementById('studioMediaEl');
@@ -4828,11 +4902,11 @@ document.getElementById('content').addEventListener('change', (e) => {
       const sp = studioDraft.item.splices?.[studioDraft.activeSpliceIdx];
       if (sp) {
         sp.watermarks = [...(sp.watermarks || []), wmObj];
-        showToast(`🪄 Watermark lassoed & blended on Splice #${studioDraft.activeSpliceIdx + 1} ✓`);
+        showToast(`Watermark masked on Splice #${studioDraft.activeSpliceIdx + 1}`);
       }
     } else {
       studioDraft.item.watermarks = [...(studioDraft.item.watermarks || []), wmObj];
-      showToast('🪄 Watermark lassoed & blended on Whole Clip ✓');
+      showToast('Watermark masked on Whole Clip');
     }
 
     studioDraft.dirty = true;
@@ -4991,10 +5065,10 @@ function openPreExportModal() {
     .map(
       (c) => `
       <div class="preexport-row ${c.status === 'pass' ? 'ok' : c.status === 'fail' ? 'fail' : 'warn'}">
-        <span>${c.status === 'pass' ? '✓' : '⚠'}</span>
+        ${icon(c.status === 'pass' ? 'checkCircle' : c.status === 'fail' ? 'alertCircle' : 'alertTriangle', 16)}
         <div>
           <div><b>${esc(c.label)}</b></div>
-          ${c.detail ? `<div style="font-size:0.74rem;color:var(--muted)">${esc(c.detail)}</div>` : ''}
+          ${c.detail ? `<div style="font-size:12px;color:var(--muted)">${esc(c.detail)}</div>` : ''}
         </div>
       </div>`
     )
@@ -5011,7 +5085,7 @@ function refreshActiveListCounters() {
     return;
   }
   const rapidBtn = document.getElementById('openRapidBtn');
-  if (rapidBtn) rapidBtn.textContent = `⚡ Rapid Review (${modeQueue().length})`;
+  if (rapidBtn) rapidBtn.innerHTML = `${icon('zap', 13)} Rapid Review (${modeQueue().length})`;
   const allPill = document.querySelector('.f-type-pill[data-ftype="all"]');
   if (allPill) allPill.textContent = `All (${items.length})`;
   if (activeTab === 'approved') {
@@ -5066,7 +5140,7 @@ function openVersionHistoryModal() {
             <b>${esc(s.reason || 'Checkpoint')}</b> · ${s.itemCount || 0} clips (${s.spliceCount || 0} splices)
             <div style="font-size:0.73rem;color:var(--muted)">${esc(new Date(s.createdAt).toLocaleString())}</div>
           </div>
-          <button type="button" class="btn btn-sm vh-restore-btn" data-snap-id="${esc(s.id)}" data-ep-id="${esc(epId)}">Restore ↺</button>
+          <button type="button" class="btn btn-sm vh-restore-btn" data-snap-id="${esc(s.id)}" data-ep-id="${esc(epId)}">${icon('rotateCcw', 13)} Restore</button>
         </div>`
       )
       .join('');
@@ -5079,33 +5153,33 @@ let cmdFilteredActions = [];
 
 function getCommandPaletteActions() {
   const items = [
-    { id: 'go-home', icon: '🏠', title: 'Go to Home Dashboard', hint: 'Next actions & overview', kbd: '', run: () => switchTab('home') },
-    { id: 'hunt', icon: '🔎', title: 'Hunt Memes / Search Queue', hint: 'Focus hunt bar & open queue', kbd: '', run: () => { switchTab('queue'); document.getElementById('queryInput')?.focus(); } },
-    { id: 'rapid', icon: '⚡', title: 'Start Rapid Review Mode', hint: `Review ${modeQueue().length} queue items fast`, kbd: 'A/D', run: () => { rapidIdx = 0; switchTab('review'); } },
-    { id: 'paste', icon: '🔗', title: 'Focus Paste Link Box', hint: 'Drop YouTube / TikTok / IG / Reddit / X URL', kbd: '', run: () => { if (!['home', 'queue'].includes(activeTab)) switchTab('queue'); document.getElementById('quickUrlInput')?.focus(); } },
-    { id: 'approved', icon: '📦', title: `Continue Current Episode (${modeApproved().length})`, hint: 'Open Approved pack & episode health', kbd: '', run: () => switchTab('approved') },
-    { id: 'save-ep', icon: '💾', title: 'Save Current Episode', hint: 'Persist active episode archive', kbd: '', run: () => document.getElementById('saveEpisodeBtn')?.click() },
-    { id: 'new-ep', icon: '✨', title: 'Start New Episode', hint: 'Runs save checker automatically', kbd: '', run: () => requestStartNewEpisode('topbar') },
-    { id: 'studio', icon: '🎛️', title: 'Open Studio Editor', hint: 'Full visual cropper, timeline & lasso', kbd: 'S', run: () => switchTab('studio') },
-    { id: 'focus', icon: '⛶', title: 'Toggle Studio Focus Mode', hint: 'Hide secondary navigation during editing', kbd: '', run: () => { studioFocusMode = !studioFocusMode; switchTab('studio'); } },
-    { id: 'favs', icon: '⭐', title: 'Open Starred Favorites', hint: 'Browse saved clips not yet in an episode', kbd: '', run: () => switchTab('favorites') },
-    { id: 'lib', icon: '🔍', title: 'Search Entire Library', hint: 'Search across Queue, Episodes, Favorites & Declined', kbd: '', run: () => { librarySubview = 'search'; switchTab('library'); setTimeout(() => document.getElementById('libQueryInput')?.focus(), 50); } },
-    { id: 'episodes', icon: '🎬', title: 'Open Saved Episodes Archive', hint: 'Load, rename, or export saved episodes', kbd: '', run: () => switchTab('episodes') },
-    { id: 'declined', icon: '🗑️', title: 'Open Declined Archive', hint: 'Recover or delete declined items', kbd: '', run: () => { librarySubview = 'declined'; switchTab('library'); } },
-    { id: 'brain', icon: '🧠', title: 'Open Humor Brain', hint: 'View humor profiles & teach Antigravity', kbd: '', run: () => switchTab('humors') },
-    { id: 'export', icon: '✓', title: 'Run Pre-Export Check & Download JSON', hint: 'Validate formats, crops, watermarks & TTS', kbd: '', run: () => { switchTab('approved'); openPreExportModal(); } },
-    { id: 'brief', icon: '📋', title: 'Copy Markdown Edit Brief', hint: 'Copy formatted instructions for editor', kbd: '', run: () => document.getElementById('copyBriefBtn')?.click() || showToast('Open Episode Pack first') },
-    { id: 'templates', icon: '📐', title: 'Open Episode Structure Templates', hint: 'Apply Hook -> Setup -> Punchline slots', kbd: '', run: () => openTemplateModal() },
-    { id: 'snapshots', icon: '🕒', title: 'Open Episode Version Snapshots', hint: 'View checkpoints or restore older version', kbd: '', run: () => openVersionHistoryModal() },
-    { id: 'help', icon: '❓', title: 'Keyboard Shortcuts & Quick Help', hint: 'View hotkeys, workflow guide & tab roles', kbd: '?', run: () => openHelpModal() },
-    { id: 'toggle-mode', icon: '🌐', title: `Switch Mode to ${langMode === 'ph' ? '🇺🇸 EN Brainrot' : '🇵🇭 Pinoy Raw Vids'}`, hint: 'Preserve separate episode tracks', kbd: '', run: () => document.getElementById(langMode === 'ph' ? 'modeEnBtn' : 'modePhBtn')?.click() },
+    { id: 'go-home', iconName: 'home', title: 'Go to Home Dashboard', hint: 'Next actions & overview', kbd: '', run: () => switchTab('home') },
+    { id: 'hunt', iconName: 'search', title: 'Hunt Memes / Search Queue', hint: 'Focus hunt bar & open queue', kbd: '', run: () => { switchTab('queue'); document.getElementById('queryInput')?.focus(); } },
+    { id: 'rapid', iconName: 'zap', title: 'Start Rapid Review Mode', hint: `Review ${modeQueue().length} queue items fast`, kbd: 'A/D', run: () => { rapidIdx = 0; switchTab('review'); } },
+    { id: 'paste', iconName: 'link', title: 'Focus Paste Link Box', hint: 'Drop YouTube / TikTok / IG / Reddit / X URL', kbd: '', run: () => { if (!['home', 'queue'].includes(activeTab)) switchTab('queue'); document.getElementById('quickUrlInput')?.focus(); } },
+    { id: 'approved', iconName: 'layers', title: `Continue Current Episode (${modeApproved().length})`, hint: 'Open Approved pack & episode health', kbd: '', run: () => switchTab('approved') },
+    { id: 'save-ep', iconName: 'save', title: 'Save Current Episode', hint: 'Persist active episode archive', kbd: '', run: () => document.getElementById('saveEpisodeBtn')?.click() },
+    { id: 'new-ep', iconName: 'plus', title: 'Start New Episode', hint: 'Runs save checker automatically', kbd: '', run: () => requestStartNewEpisode('topbar') },
+    { id: 'studio', iconName: 'sliders', title: 'Open Studio Editor', hint: 'Full visual cropper, timeline & lasso', kbd: 'S', run: () => switchTab('studio') },
+    { id: 'focus', iconName: 'maximize', title: 'Toggle Studio Focus Mode', hint: 'Hide secondary navigation during editing', kbd: '', run: () => { studioFocusMode = !studioFocusMode; switchTab('studio'); } },
+    { id: 'favs', iconName: 'star', title: 'Open Starred Favorites', hint: 'Browse saved clips not yet in an episode', kbd: '', run: () => switchTab('favorites') },
+    { id: 'lib', iconName: 'library', title: 'Search Entire Library', hint: 'Search across Queue, Episodes, Favorites & Declined', kbd: '', run: () => { librarySubview = 'search'; switchTab('library'); setTimeout(() => document.getElementById('libQueryInput')?.focus(), 50); } },
+    { id: 'episodes', iconName: 'film', title: 'Open Saved Episodes Archive', hint: 'Load, rename, or export saved episodes', kbd: '', run: () => switchTab('episodes') },
+    { id: 'declined', iconName: 'trash', title: 'Open Declined Archive', hint: 'Recover or delete declined items', kbd: '', run: () => { librarySubview = 'declined'; switchTab('library'); } },
+    { id: 'brain', iconName: 'brain', title: 'Open Humor Brain', hint: 'View humor profiles & teach Antigravity', kbd: '', run: () => switchTab('humors') },
+    { id: 'export', iconName: 'checkCircle', title: 'Run Pre-Export Check & Download JSON', hint: 'Validate formats, crops, watermarks & TTS', kbd: '', run: () => { switchTab('approved'); openPreExportModal(); } },
+    { id: 'brief', iconName: 'clipboard', title: 'Copy Markdown Edit Brief', hint: 'Copy formatted instructions for editor', kbd: '', run: () => document.getElementById('copyBriefBtn')?.click() || showToast('Open Episode Pack first') },
+    { id: 'templates', iconName: 'layoutTemplate', title: 'Open Episode Structure Templates', hint: 'Apply Hook -> Setup -> Punchline slots', kbd: '', run: () => openTemplateModal() },
+    { id: 'snapshots', iconName: 'history', title: 'Open Episode Version Snapshots', hint: 'View checkpoints or restore older version', kbd: '', run: () => openVersionHistoryModal() },
+    { id: 'help', iconName: 'helpCircle', title: 'Keyboard Shortcuts & Quick Help', hint: 'View hotkeys, workflow guide & tab roles', kbd: '?', run: () => openHelpModal() },
+    { id: 'toggle-mode', iconName: 'globe', title: `Switch Mode to ${langMode === 'ph' ? 'EN Global Memes' : 'PH Pinoy Raw Vids'}`, hint: 'Preserve separate episode tracks', kbd: '', run: () => document.getElementById(langMode === 'ph' ? 'modeEnBtn' : 'modePhBtn')?.click() },
   ];
 
   const presets = (state.workspace?.presets || []).filter((p) => (p.langMode || 'en') === langMode);
   for (const p of presets) {
     items.push({
       id: `preset_${p.id}`,
-      icon: '⚡',
+      iconName: 'zap',
       title: `Run Preset: ${p.name}`,
       hint: p.query || p.humorId || 'Saved hunt config',
       kbd: 'Preset',
@@ -5131,9 +5205,9 @@ function renderCommandPaletteList() {
     .map(
       (a, idx) => `
       <div class="cmd-item ${idx === cmdActiveIdx ? 'active' : ''}" data-cmd-idx="${idx}" role="option" aria-selected="${idx === cmdActiveIdx}">
-        <span style="font-size:1rem">${a.icon}</span>
+        ${icon(a.iconName || 'zap', 15)}
         <div>
-          <div style="font-weight:700;font-size:0.86rem">${esc(a.title)}</div>
+          <div style="font-weight:600;font-size:13px">${esc(a.title)}</div>
           <div class="cmd-item-sub">${esc(a.hint)}</div>
         </div>
         ${a.kbd ? `<span class="cmd-kbd">${esc(a.kbd)}</span>` : '<span></span>'}
@@ -5200,9 +5274,22 @@ function applyAndRunPreset(presetId) {
     mobileFiltersBtn.addEventListener('click', () => {
       const open = collapsibleBody.classList.toggle('open');
       mobileFiltersBtn.setAttribute('aria-expanded', String(open));
-      mobileFiltersBtn.textContent = open ? 'Hide Advanced Filters ▴' : 'Advanced Filters ▾';
+      mobileFiltersBtn.textContent = open ? 'Hide Filters' : 'Filters';
     });
   }
+
+  const openMobileSidebar = () => {
+    document.getElementById('appSidebar')?.classList.add('open');
+    document.getElementById('sidebarBackdrop')?.classList.remove('hidden');
+  };
+  document.getElementById('mobileMenuBtn')?.addEventListener('click', openMobileSidebar);
+  document.getElementById('mobileMoreBtn')?.addEventListener('click', openMobileSidebar);
+  document.getElementById('sidebarCloseBtn')?.addEventListener('click', closeMobileSidebar);
+  document.getElementById('sidebarBackdrop')?.addEventListener('click', closeMobileSidebar);
+  document.getElementById('mobileCmdBtn')?.addEventListener('click', openCommandPalette);
+  document.querySelectorAll('.mob-nav-btn[data-mob-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.mobTab));
+  });
 
   document.getElementById('epHistoryBtn')?.addEventListener('click', openVersionHistoryModal);
   document.getElementById('cmdPaletteBtn')?.addEventListener('click', openCommandPalette);
@@ -5263,7 +5350,7 @@ function applyAndRunPreset(presetId) {
       state.workspace = data.workspace;
       activePresetId = preset.id || '';
       renderPresetBar();
-      showToast(`Saved preset "${preset.name}" ✓`);
+      showToast(`Saved preset "${preset.name}"`);
     }
   });
 
@@ -5281,7 +5368,7 @@ function applyAndRunPreset(presetId) {
       const next = prompt('Rename preset:', curr?.name || '');
       if (!next || !next.trim()) return;
       const data = await callWorkspaceApi({ action: 'rename_preset', id: pid, name: next.trim() });
-      if (data?.workspace) { state.workspace = data.workspace; renderPresetBar(); showToast('Renamed preset ✓'); }
+      if (data?.workspace) { state.workspace = data.workspace; renderPresetBar(); showToast('Renamed preset'); }
       return;
     }
     applyAndRunPreset(pid);
@@ -5302,7 +5389,7 @@ function applyAndRunPreset(presetId) {
     a.click();
     preModal?.classList.add('hidden');
     recordLocalActivity(`Exported ${filename} (${modeApproved().length} clips)`);
-    showToast(`Exported ${filename} ✓`);
+    showToast(`Exported ${filename}`);
   });
 
   // Episode Templates Modal
@@ -5328,7 +5415,7 @@ function applyAndRunPreset(presetId) {
       render();
       const slotNames = tpl.slots.map((s) => (typeof s === 'string' ? s : (s.label || s.role || ''))).join(' -> ');
       recordLocalActivity(`Applied "${tpl.name}" template (${slotNames})`);
-      showToast(`Applied "${tpl.name}" roles across clips ✓`);
+      showToast(`Applied "${tpl.name}" roles across clips`);
     }
   });
 
@@ -5349,7 +5436,7 @@ function applyAndRunPreset(presetId) {
     if (data?.workspace) {
       state.workspace = data.workspace;
       openVersionHistoryModal();
-      showToast('Saved episode checkpoint ✓');
+      showToast('Saved episode checkpoint');
     }
   });
   vhModal?.addEventListener('click', async (e) => {
@@ -5366,7 +5453,7 @@ function applyAndRunPreset(presetId) {
         vhModal.classList.add('hidden');
         updateTabCounts();
         render();
-        showToast('Restored episode snapshot ↺');
+        showToast('Restored episode snapshot');
       }
     }
   });
@@ -5438,6 +5525,7 @@ function applyAndRunPreset(presetId) {
         recentEpisodes: [...(track.savedEpisodes || [])].sort((a, b) => b.number - a.number),
         activeEpNumber: track.activeEpisode?.number || getNextEpNumClient(track),
         openPickerId,
+        density: listDensity,
         esc,
         renderPlayerHtml,
       });
@@ -5494,7 +5582,7 @@ function applyAndRunPreset(presetId) {
       updateTabCounts();
       render();
       recordLocalActivity(`Batch approved ${snaps.length} clips`);
-      showToast(`Approved ${snaps.length} selected clips ✓`, {
+      showToast(`Approved ${snaps.length} selected clips`, {
         onUndo: async () => {
           if (currentMode === 'ph') state.approvedPinoy = state.approvedPinoy.filter((x) => !idSet.has(x.id));
           else state.approved = state.approved.filter((x) => !idSet.has(x.id));
@@ -5566,7 +5654,7 @@ function applyAndRunPreset(presetId) {
       selectedIds.clear();
       updateTabCounts();
       render();
-      showToast(`Added ${added} clip(s) to current Episode ✓`);
+      showToast(`Added ${added} clip(s) to current Episode`);
       return;
     }
 
@@ -5577,7 +5665,7 @@ function applyAndRunPreset(presetId) {
       }
       selectedIds.clear();
       render();
-      showToast(`Starred ${ids.length} item(s) ⭐`);
+      showToast(`Starred ${ids.length} item(s)`);
       return;
     }
 
@@ -5594,7 +5682,7 @@ function applyAndRunPreset(presetId) {
       }
       selectedIds.clear();
       render();
-      showToast(`Tagged ${ids.length} item(s) with #${clean} ✓`);
+      showToast(`Tagged ${ids.length} item(s) with #${clean}`);
     }
   });
 
@@ -5616,7 +5704,7 @@ function applyAndRunPreset(presetId) {
       showToast(`Sync issue: ${syncFailedError}`, { onUndo: () => loadState(true), undoLabel: 'Reload State' });
     } else {
       loadState(true);
-      showToast('Refreshed workspace state ✓');
+      showToast('Refreshed workspace state');
     }
   });
 

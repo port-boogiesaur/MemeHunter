@@ -374,7 +374,7 @@ export function searchGlobalLibrary(rawQuery = '', filters = {}, state = {}) {
   (state.approved || []).forEach((it) => pushEntry(it, `Approved · Ep ${enEp} (EN)`, 'approved', { langMode: 'en' }));
   const phEp = state.episodes?.ph?.activeEpisode?.number || 1;
   (state.approvedPinoy || []).forEach((it) => pushEntry(it, `Approved · Ep ${phEp} (PH)`, 'approved', { langMode: 'ph' }));
-  (state.workspace?.favorites || []).forEach((it) => pushEntry(it, `⭐ Favorite (${(it.langMode || 'en').toUpperCase()})`, 'favorites'));
+  (state.workspace?.favorites || []).forEach((it) => pushEntry(it, `Favorite (${(it.langMode || 'en').toUpperCase()})`, 'favorites'));
   (state.declined || []).forEach((it) => pushEntry(it, 'Declined', 'declined'));
   for (const mode of ['en', 'ph']) {
     for (const ep of state.episodes?.[mode]?.savedEpisodes || []) {
