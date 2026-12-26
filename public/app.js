@@ -188,7 +188,8 @@ function showToast(msg, opts = {}) {
   span.textContent = msg;
   t.appendChild(span);
 
-  if (typeof opts.onUndo === 'function') {
+  const undoFn = opts.onUndo || opts.undo;
+  if (typeof undoFn === 'function') {
     const uBtn = document.createElement('button');
     uBtn.type = 'button';
     uBtn.className = 'toast-undo-btn';
@@ -197,7 +198,7 @@ function showToast(msg, opts = {}) {
       uBtn.disabled = true;
       t.remove();
       try {
-        await opts.onUndo();
+        await undoFn();
       } catch (err) {
         showToast(`Undo failed: ${err.message}`);
       }
@@ -206,7 +207,7 @@ function showToast(msg, opts = {}) {
   }
 
   wrap.appendChild(t);
-  setTimeout(() => { if (t.isConnected) t.remove(); }, opts.onUndo ? 7500 : 3200);
+  setTimeout(() => { if (t.isConnected) t.remove(); }, undoFn ? 7500 : 3200);
 }
 
 async function callWorkspaceApi(payload, silent = false) {
@@ -1421,7 +1422,7 @@ function renderStudioTab() {
 
   const listForNav =
     studioDraft.sourceKind === 'queue'
-      ? modeQueue()
+      ? getSortedQueueItems(modeQueue(), buildLibraryCorpus(state, langMode))
       : studioDraft.sourceKind === 'approved'
       ? modeApproved()
       : studioDraft.sourceKind === 'declined'
@@ -2353,6 +2354,7 @@ function buildApprovedMarkdownBrief(items) {
 
 function render() {
   document.body.classList.toggle('studio-focus', activeTab === 'studio' && studioFocusMode);
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
   const hero = document.getElementById('heroConsole');
   hero.classList.toggle('hidden', !['home', 'queue'].includes(activeTab));
 
@@ -2760,7 +2762,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       syncStudioDraftFromDom();
       const list =
         studioDraft.sourceKind === 'queue'
-          ? modeQueue()
+          ? getSortedQueueItems(modeQueue(), buildLibraryCorpus(state, langMode))
           : studioDraft.sourceKind === 'approved'
           ? modeApproved()
           : modeDeclined();
@@ -3936,7 +3938,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     const snapCopy = JSON.parse(JSON.stringify(queueSnapshot));
     updateTabCounts();
     card.classList.add('removing');
-    setTimeout(() => { card.remove(); if (!modeQueue().length) render(); }, 140);
+    setTimeout(() => { card.remove(); refreshActiveListCounters(); }, 140);
     recordLocalActivity(`Approved "${snapCopy.title || id}" into Episode`);
     scheduleAutosaveSnapshot('Approved clip');
     const currentMode = langMode;
@@ -3972,7 +3974,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
 
     updateTabCounts();
     card.classList.add('removing');
-    setTimeout(() => { card.remove(); if (!modeQueue().length) render(); }, 140);
+    setTimeout(() => { card.remove(); refreshActiveListCounters(); }, 140);
     recordLocalActivity(`Declined "${snapCopy.title || id}"`);
     const currentMode = langMode;
     showToast('Moved to Declined', {
@@ -4032,7 +4034,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     }
     updateTabCounts();
     card.classList.add('removing');
-    setTimeout(() => { card.remove(); if (!modeApproved().length) render(); }, 140);
+    setTimeout(() => { card.remove(); refreshActiveListCounters(); }, 140);
     recordLocalActivity(`Removed "${removedSnap.title || id}" from Episode`);
     const currentMode = langMode;
     showToast('Removed from Approved Pack.', {
@@ -4120,7 +4122,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     }
     updateTabCounts();
     card.classList.add('removing');
-    setTimeout(() => { card.remove(); if (!modeDeclined().length) render(); }, 140);
+    setTimeout(() => { card.remove(); refreshActiveListCounters(); }, 140);
 
     enqueueSync(async () => {
       const res = await fetch('/api/decide', {
@@ -4143,7 +4145,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     state.declined = state.declined.filter((x) => x.id !== id);
     updateTabCounts();
     card.classList.add('removing');
-    setTimeout(() => { card.remove(); if (!modeDeclined().length) render(); }, 140);
+    setTimeout(() => { card.remove(); refreshActiveListCounters(); }, 140);
     recordLocalActivity(`Deleted declined "${deletedSnap.title || id}"`);
     showToast('Deleted permanently.', {
       undo: async () => {
@@ -4641,7 +4643,7 @@ async function patchItemAcrossStores(id, patch) {
   } else if (targetBucket === 'queue') {
     enqueueSync(() => fetch('/api/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action: 'update_queue', langMode, updates: patch, itemSnapshot: updatedObj }) }));
   } else if (targetBucket === 'favorites') {
-    await callWorkspaceApi({ action: 'update_favorite', id, patch }, true);
+    await callWorkspaceApi({ action: 'update_favorite', id, updates: patch }, true);
   }
 }
 
@@ -4715,6 +4717,26 @@ function openPreExportModal() {
   modal.classList.remove('hidden');
 }
 
+function refreshActiveListCounters() {
+  const items = activeTab === 'queue' ? modeQueue() : activeTab === 'approved' ? modeApproved() : modeDeclined();
+  if (!items.length) {
+    render();
+    return;
+  }
+  const rapidBtn = document.getElementById('openRapidBtn');
+  if (rapidBtn) rapidBtn.textContent = `⚡ Rapid Review (${modeQueue().length})`;
+  const allPill = document.querySelector('.f-type-pill[data-ftype="all"]');
+  if (allPill) allPill.textContent = `All (${items.length})`;
+  if (activeTab === 'approved') {
+    const oldHp = document.querySelector('.ep-health-bar');
+    if (oldHp) {
+      const track = currentTrack();
+      const h = computeEpisodeHealth(items, track.activeEpisode, langMode);
+      oldHp.outerHTML = renderEpisodeHealthPanel(h, track.activeEpisode, esc);
+    }
+  }
+}
+
 function openTemplateModal() {
   const modal = document.getElementById('templateModal');
   const listEl = document.getElementById('templateList');
@@ -4725,8 +4747,8 @@ function openTemplateModal() {
     <div class="template-card" data-tpl-id="${esc(tpl.id)}">
       <div>
         <b>${esc(tpl.name)}</b>
-        <div style="font-size:0.74rem;color:var(--muted);margin-top:2px">${esc(tpl.description)}</div>
-        <div class="template-slots">${tpl.slots.map((s) => `<span class="pill">${esc(s)}</span>`).join('')}</div>
+        <div style="font-size:0.74rem;color:var(--muted);margin-top:2px">${esc(tpl.desc || tpl.description || '')}</div>
+        <div class="template-slots">${tpl.slots.map((s) => `<span class="pill">${esc(typeof s === 'string' ? s : (s.label || s.role || ''))}</span>`).join('')}</div>
       </div>
       <button type="button" class="btn btn-primary btn-sm template-pick-btn" data-tpl-id="${esc(tpl.id)}">Apply</button>
     </div>`
@@ -4993,7 +5015,8 @@ function applyAndRunPreset(presetId) {
       if (!tpl) return;
       const approved = modeApproved();
       approved.forEach((it, idx) => {
-        const slot = tpl.slots[Math.min(idx, tpl.slots.length - 1)] || 'main';
+        const rawSlot = tpl.slots[Math.min(idx, tpl.slots.length - 1)];
+        const slot = typeof rawSlot === 'string' ? rawSlot : (rawSlot?.role || 'main');
         if (Array.isArray(it.splices) && it.splices[0]) it.splices[0].role = slot;
         it.tags = [...new Set([...(it.tags || []), slot])];
       });
@@ -5003,7 +5026,8 @@ function applyAndRunPreset(presetId) {
       }
       tplModal.classList.add('hidden');
       render();
-      recordLocalActivity(`Applied "${tpl.name}" template (${tpl.slots.join(' -> ')})`);
+      const slotNames = tpl.slots.map((s) => (typeof s === 'string' ? s : (s.label || s.role || ''))).join(' -> ');
+      recordLocalActivity(`Applied "${tpl.name}" template (${slotNames})`);
       showToast(`Applied "${tpl.name}" roles across clips ✓`);
     }
   });

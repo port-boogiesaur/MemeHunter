@@ -130,7 +130,7 @@ export function findDuplicateMatch(candidate, corpus = []) {
   let best = null;
 
   for (const entry of corpus) {
-    if (entry.item?.id && entry.item.id === candidate.id && entry.bucket === 'queue') continue;
+    if (entry.item?.id && entry.item.id === candidate.id && (entry.bucket === 'queue' || entry.bucket === 'favorites')) continue;
     if (entry.item?.id && entry.item.id === candidate.id && entry.bucket === 'approved') {
       return { similarity: 100, reason: 'Already in active episode', existing: entry };
     }
