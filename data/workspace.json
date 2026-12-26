@@ -106,6 +106,13 @@
   ],
   "activity": [
     {
+      "id": "act_my4ogpsb_ob1n",
+      "text": "Saved audio \"Bro, grabe. Asa man ka\" (Device Voice (Express))",
+      "kind": "audio",
+      "langMode": "en",
+      "createdAt": "2026-12-26T17:12:44.939Z"
+    },
+    {
       "id": "act_my4ogifj_fx5m",
       "text": "Saved audio \"Bro, grabe. Asa man ka\" (Device Voice (Express))",
       "kind": "audio",
@@ -1536,7 +1543,7 @@
         "voiceName": "Device Voice (Express)",
         "engine": "web-speech",
         "durationSec": 4.5,
-        "activeVersion": 2,
+        "activeVersion": 1,
         "versions": [
           {
             "version": 2,
@@ -1661,7 +1668,7 @@
         ],
         "tags": [],
         "createdAt": "2026-12-26T17:12:20.165Z",
-        "updatedAt": "2026-12-26T17:12:35.407Z"
+        "updatedAt": "2026-12-26T17:12:44.939Z"
       }
     ],
     "pronunciations": []
