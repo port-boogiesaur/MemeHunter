@@ -1659,34 +1659,6 @@
     "fetchedAt": "2026-12-23T05:25:50.234Z"
   },
   {
-    "id": "ia_d6146abded",
-    "platform": "video",
-    "subsource": "archive.org (2022)",
-    "mediaType": "video",
-    "title": "memes but it gets funnier every second",
-    "mediaUrl": "https://archive.org/download/youtube-Tb_eVrPCE58/Tb_eVrPCE58.mp4",
-    "thumbUrl": "https://archive.org/services/img/youtube-Tb_eVrPCE58",
-    "sourceUrl": "https://archive.org/details/youtube-Tb_eVrPCE58",
-    "score": 500,
-    "era": "any",
-    "clipStart": 0,
-    "clipEnd": 10,
-    "durationSec": 30,
-    "videoProvider": "direct_mp4",
-    "archetype": "cursed_visual",
-    "revealMode": "video_clip",
-    "formatTarget": "both",
-    "reactionCutaway": "none",
-    "lines": [
-      {
-        "speaker": "setup",
-        "preset": "narrator_deadpan",
-        "text": "memes but it gets funnier every second"
-      }
-    ],
-    "fetchedAt": "2026-12-23T05:25:50.234Z"
-  },
-  {
     "id": "ia_5fd6bad4c9",
     "platform": "video",
     "subsource": "archive.org (2024)",
