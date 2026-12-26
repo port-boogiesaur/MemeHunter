@@ -670,7 +670,16 @@ async function callEpisodesApi(payload) {
   return data;
 }
 
+function syncOverlayBodyState() {
+  const anyModalOpen = ['saveCheckerModal', 'cmdPaletteModal', 'preExportModal', 'templateModal', 'versionHistoryModal', 'helpModal', 'lightboxModal'].some((id) => {
+    const el = document.getElementById(id);
+    return el && !el.classList.contains('hidden');
+  });
+  document.body.classList.toggle('overlay-active', anyModalOpen);
+}
+
 function openSaveCheckerModal(origin = 'topbar') {
+  closeMobileSidebar();
   pendingSaveCheckerOrigin = origin;
   const track = currentTrack();
   const active = track.activeEpisode;
@@ -687,10 +696,12 @@ function openSaveCheckerModal(origin = 'topbar') {
     `• <b>Continue New Episode</b> discards unsaved Episode ${epNum} so your new episode stays <b>Episode ${nextIfDiscard}</b> (won't skip a number).`;
   document.getElementById('saveCheckerTitleInput').value = autoSummary;
   document.getElementById('saveCheckerModal').classList.remove('hidden');
+  syncOverlayBodyState();
 }
 
 function closeSaveCheckerModal() {
   document.getElementById('saveCheckerModal').classList.add('hidden');
+  syncOverlayBodyState();
 }
 
 async function requestStartNewEpisode(origin = 'topbar') {
@@ -2707,6 +2718,7 @@ function render() {
 function closeMobileSidebar() {
   document.getElementById('appSidebar')?.classList.remove('open');
   document.getElementById('sidebarBackdrop')?.classList.add('hidden');
+  document.body.classList.remove('sidebar-open');
 }
 
 function switchTab(tabName) {
@@ -5075,7 +5087,9 @@ function openPreExportModal() {
     .join('');
 
   if (confirmBtn) confirmBtn.disabled = Boolean(health.hasHardBlocker);
+  closeMobileSidebar();
   modal.classList.remove('hidden');
+  syncOverlayBodyState();
 }
 
 function refreshActiveListCounters() {
@@ -5114,7 +5128,9 @@ function openTemplateModal() {
       <button type="button" class="btn btn-primary btn-sm template-pick-btn" data-tpl-id="${esc(tpl.id)}">Apply</button>
     </div>`
   ).join('');
+  closeMobileSidebar();
   modal.classList.remove('hidden');
+  syncOverlayBodyState();
 }
 
 function openVersionHistoryModal() {
@@ -5145,7 +5161,9 @@ function openVersionHistoryModal() {
       )
       .join('');
   }
+  closeMobileSidebar();
   modal.classList.remove('hidden');
+  syncOverlayBodyState();
 }
 
 let cmdActiveIdx = 0;
@@ -5220,8 +5238,10 @@ function renderCommandPaletteList() {
 function openHelpModal() {
   const m = document.getElementById('helpModal');
   if (!m) return;
+  closeMobileSidebar();
   lastFocusedBeforeModal = document.activeElement;
   m.classList.remove('hidden');
+  syncOverlayBodyState();
   document.getElementById('helpCloseBtn')?.focus();
 }
 
@@ -5229,8 +5249,10 @@ function openCommandPalette() {
   const modal = document.getElementById('cmdPaletteModal');
   const input = document.getElementById('cmdPaletteInput');
   if (!modal || !input) return;
+  closeMobileSidebar();
   lastFocusedBeforeModal = document.activeElement;
   modal.classList.remove('hidden');
+  syncOverlayBodyState();
   input.value = '';
   cmdActiveIdx = 0;
   renderCommandPaletteList();
@@ -5239,6 +5261,7 @@ function openCommandPalette() {
 
 function closeCommandPalette() {
   document.getElementById('cmdPaletteModal')?.classList.add('hidden');
+  syncOverlayBodyState();
   if (lastFocusedBeforeModal?.focus) lastFocusedBeforeModal.focus();
 }
 
@@ -5281,6 +5304,7 @@ function applyAndRunPreset(presetId) {
   const openMobileSidebar = () => {
     document.getElementById('appSidebar')?.classList.add('open');
     document.getElementById('sidebarBackdrop')?.classList.remove('hidden');
+    document.body.classList.add('sidebar-open');
   };
   document.getElementById('mobileMenuBtn')?.addEventListener('click', openMobileSidebar);
   document.getElementById('mobileMoreBtn')?.addEventListener('click', openMobileSidebar);
@@ -5376,7 +5400,8 @@ function applyAndRunPreset(presetId) {
 
   // Pre-Export Checklist Modal
   const preModal = document.getElementById('preExportModal');
-  document.getElementById('preExportCancelBtn')?.addEventListener('click', () => preModal?.classList.add('hidden'));
+  document.getElementById('preExportCancelBtn')?.addEventListener('click', () => { preModal?.classList.add('hidden'); syncOverlayBodyState(); });
+  preModal?.addEventListener('click', (e) => { if (e.target === preModal) { preModal.classList.add('hidden'); syncOverlayBodyState(); } });
   document.getElementById('preExportBriefBtn')?.addEventListener('click', () => {
     document.getElementById('copyBriefBtn')?.click();
   });
@@ -5388,15 +5413,16 @@ function applyAndRunPreset(presetId) {
     a.download = filename;
     a.click();
     preModal?.classList.add('hidden');
+    syncOverlayBodyState();
     recordLocalActivity(`Exported ${filename} (${modeApproved().length} clips)`);
     showToast(`Exported ${filename}`);
   });
 
   // Episode Templates Modal
   const tplModal = document.getElementById('templateModal');
-  document.getElementById('templateCloseBtn')?.addEventListener('click', () => tplModal?.classList.add('hidden'));
+  document.getElementById('templateCloseBtn')?.addEventListener('click', () => { tplModal?.classList.add('hidden'); syncOverlayBodyState(); });
   tplModal?.addEventListener('click', async (e) => {
-    if (e.target === tplModal) tplModal.classList.add('hidden');
+    if (e.target === tplModal) { tplModal.classList.add('hidden'); syncOverlayBodyState(); }
     if (e.target.classList.contains('template-pick-btn')) {
       const tpl = EPISODE_TEMPLATES.find((t) => t.id === e.target.dataset.tplId);
       if (!tpl) return;
@@ -5412,6 +5438,7 @@ function applyAndRunPreset(presetId) {
         state.episodes[langMode].activeEpisode.dirty = true;
       }
       tplModal.classList.add('hidden');
+      syncOverlayBodyState();
       render();
       const slotNames = tpl.slots.map((s) => (typeof s === 'string' ? s : (s.label || s.role || ''))).join(' -> ');
       recordLocalActivity(`Applied "${tpl.name}" template (${slotNames})`);
@@ -5421,7 +5448,7 @@ function applyAndRunPreset(presetId) {
 
   // Version History Modal
   const vhModal = document.getElementById('versionHistoryModal');
-  document.getElementById('vhCloseBtn')?.addEventListener('click', () => vhModal?.classList.add('hidden'));
+  document.getElementById('vhCloseBtn')?.addEventListener('click', () => { vhModal?.classList.add('hidden'); syncOverlayBodyState(); });
   document.getElementById('vhSaveSnapBtn')?.addEventListener('click', async () => {
     const track = currentTrack();
     const ep = track.activeEpisode;
@@ -5440,7 +5467,7 @@ function applyAndRunPreset(presetId) {
     }
   });
   vhModal?.addEventListener('click', async (e) => {
-    if (e.target === vhModal) vhModal.classList.add('hidden');
+    if (e.target === vhModal) { vhModal.classList.add('hidden'); syncOverlayBodyState(); }
     if (e.target.classList.contains('vh-restore-btn')) {
       const snapId = e.target.dataset.snapId;
       const epId = e.target.dataset.epId;
@@ -5451,6 +5478,7 @@ function applyAndRunPreset(presetId) {
         if (data.episodes) state.episodes = data.episodes;
         if (data.workspace) state.workspace = data.workspace;
         vhModal.classList.add('hidden');
+        syncOverlayBodyState();
         updateTabCounts();
         render();
         showToast('Restored episode snapshot');
@@ -5691,11 +5719,13 @@ function applyAndRunPreset(presetId) {
   document.getElementById('helpBtn')?.addEventListener('click', openHelpModal);
   document.getElementById('helpCloseBtn')?.addEventListener('click', () => {
     helpModal?.classList.add('hidden');
+    syncOverlayBodyState();
     if (lastFocusedBeforeModal?.focus) lastFocusedBeforeModal.focus();
   });
   helpModal?.addEventListener('click', (e) => {
     if (e.target === helpModal) {
       helpModal.classList.add('hidden');
+      syncOverlayBodyState();
       if (lastFocusedBeforeModal?.focus) lastFocusedBeforeModal.focus();
     }
   });
@@ -5737,9 +5767,9 @@ function applyAndRunPreset(presetId) {
   const lbModal = document.getElementById('lightboxModal');
   const lbClose = document.getElementById('lightboxCloseBtn');
   if (lbModal && lbClose) {
-    lbClose.addEventListener('click', () => lbModal.classList.add('hidden'));
+    lbClose.addEventListener('click', () => { lbModal.classList.add('hidden'); syncOverlayBodyState(); });
     lbModal.addEventListener('click', (e) => {
-      if (e.target === lbModal) lbModal.classList.add('hidden');
+      if (e.target === lbModal) { lbModal.classList.add('hidden'); syncOverlayBodyState(); }
     });
   }
 
@@ -5752,11 +5782,11 @@ function applyAndRunPreset(presetId) {
     }
     if (e.key === 'Escape') {
       if (cmdModal && !cmdModal.classList.contains('hidden')) { closeCommandPalette(); return; }
-      if (helpModal && !helpModal.classList.contains('hidden')) { helpModal.classList.add('hidden'); if (lastFocusedBeforeModal?.focus) lastFocusedBeforeModal.focus(); return; }
-      if (preModal && !preModal.classList.contains('hidden')) { preModal.classList.add('hidden'); return; }
-      if (tplModal && !tplModal.classList.contains('hidden')) { tplModal.classList.add('hidden'); return; }
-      if (vhModal && !vhModal.classList.contains('hidden')) { vhModal.classList.add('hidden'); return; }
-      if (lbModal && !lbModal.classList.contains('hidden')) { lbModal.classList.add('hidden'); return; }
+      if (helpModal && !helpModal.classList.contains('hidden')) { helpModal.classList.add('hidden'); syncOverlayBodyState(); if (lastFocusedBeforeModal?.focus) lastFocusedBeforeModal.focus(); return; }
+      if (preModal && !preModal.classList.contains('hidden')) { preModal.classList.add('hidden'); syncOverlayBodyState(); return; }
+      if (tplModal && !tplModal.classList.contains('hidden')) { tplModal.classList.add('hidden'); syncOverlayBodyState(); return; }
+      if (vhModal && !vhModal.classList.contains('hidden')) { vhModal.classList.add('hidden'); syncOverlayBodyState(); return; }
+      if (lbModal && !lbModal.classList.contains('hidden')) { lbModal.classList.add('hidden'); syncOverlayBodyState(); return; }
     }
 
     // Simple focus trap when any modal dialog is open
@@ -5779,7 +5809,7 @@ function applyAndRunPreset(presetId) {
 
     if (e.key === '?') {
       e.preventDefault();
-      if (helpModal && !helpModal.classList.contains('hidden')) helpModal.classList.add('hidden');
+      if (helpModal && !helpModal.classList.contains('hidden')) { helpModal.classList.add('hidden'); syncOverlayBodyState(); }
       else openHelpModal();
       return;
     }
