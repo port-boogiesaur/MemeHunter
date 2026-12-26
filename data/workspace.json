@@ -106,6 +106,13 @@
   ],
   "activity": [
     {
+      "id": "act_my4m2u0a_oq0i",
+      "text": "Batch declined 2 clips",
+      "kind": "info",
+      "langMode": "en",
+      "createdAt": "2026-12-26T16:05:57.994Z"
+    },
+    {
       "id": "act_my4m0qtl_kcef",
       "text": "Removed \"He Spent 38 Years Digging A Tunnel By Hand\" from Favorites",
       "kind": "favorite",
