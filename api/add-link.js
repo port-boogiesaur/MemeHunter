@@ -50,7 +50,7 @@ function extractMetaTags(html = '') {
     pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:video(?::secure_url|:url)?["']/i) ||
     pick(/<meta[^>]+name=["']twitter:player:stream["'][^>]+content=["']([^"']+)["']/i);
   return {
-    title: ogTitle && !/^(log in|login|sign up|instagram|tiktok - make your day|x)$/i.test(ogTitle) ? ogTitle.slice(0, 140) : '',
+    title: ogTitle && !/^(log in|login|sign up|instagram|tiktok - make your day|x|vxreddit|rxddit|reddit)$/i.test(ogTitle) ? ogTitle.slice(0, 140) : '',
     image: /^https?:\/\//i.test(ogImage) ? ogImage : '',
     video: /^https?:\/\//i.test(ogVideo) ? ogVideo : '',
   };
