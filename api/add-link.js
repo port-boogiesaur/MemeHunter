@@ -47,7 +47,8 @@ function extractMetaTags(html = '') {
     pick(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i);
   const ogVideo =
     pick(/<meta[^>]+property=["']og:video(?::secure_url|:url)?["'][^>]+content=["']([^"']+)["']/i) ||
-    pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:video(?::secure_url|:url)?["']/i);
+    pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:video(?::secure_url|:url)?["']/i) ||
+    pick(/<meta[^>]+name=["']twitter:player:stream["'][^>]+content=["']([^"']+)["']/i);
   return {
     title: ogTitle && !/^(log in|login|sign up|instagram|tiktok - make your day|x)$/i.test(ogTitle) ? ogTitle.slice(0, 140) : '',
     image: /^https?:\/\//i.test(ogImage) ? ogImage : '',
@@ -56,7 +57,7 @@ function extractMetaTags(html = '') {
 }
 
 async function resolveRedirectIfShort(url) {
-  const isShort = /(?:vt|vm)\.tiktok\.com|tiktok\.com\/t\/|fb\.watch|fb\.me|facebook\.com\/share\/|instagram\.com\/share\/|redd\.it\/|t\.co\/|bit\.ly\//i.test(url);
+  const isShort = /(?:vt|vm)\.tiktok\.com|tiktok\.com\/t\/|fb\.watch|fb\.me|facebook\.com\/share\/|instagram\.com\/share\/|reddit\.com\/r\/[^/]+\/s\/|redd\.it\/|v\.redd\.it\/|t\.co\/|bit\.ly\//i.test(url);
   if (!isShort) return url;
   try {
     const res = await fetch(url, {
@@ -168,12 +169,20 @@ function detectStaticLinkMetadata(rawUrl) {
     };
   }
 
-  if (/reddit\.com/i.test(url)) {
+  if (/reddit\.com|redd\.it/i.test(url)) {
+    let embedUrl = '';
+    try {
+      const uObj = new URL(url);
+      if (/\/comments\/|\/video\//i.test(uObj.pathname)) {
+        embedUrl = `https://embed.reddit.com${uObj.pathname}?embed=true&theme=dark`;
+      }
+    } catch {}
     return {
       platform: 'reddit',
       subsource: 'Pasted Link (Reddit)',
       mediaType: 'video',
-      videoProvider: 'external',
+      videoProvider: embedUrl ? 'reddit' : 'external',
+      ...(embedUrl ? { embedUrl } : {}),
       thumbUrl: '',
     };
   }
@@ -343,6 +352,86 @@ async function resolveXTwitterDetails(meta) {
   }
 }
 
+async function resolveRedditDetails(url, meta) {
+  if (meta.mediaType === 'image') return { meta, title: '' };
+  let pathname = '';
+  try {
+    pathname = new URL(url).pathname;
+  } catch {}
+
+  const [vxRes, oeRes] = await Promise.allSettled([
+    pathname && pathname !== '/'
+      ? fetch(`https://vxreddit.com${pathname}`, {
+          redirect: 'follow',
+          headers: { 'User-Agent': 'TelegramBot (like TwitterBot)' },
+          signal: AbortSignal.timeout(4200),
+        }).then(async (r) => (r.ok ? { html: await r.text(), finalUrl: r.url } : null))
+      : Promise.resolve(null),
+    fetch(`https://www.reddit.com/oembed?url=${encodeURIComponent(url)}`, {
+      headers: { 'User-Agent': 'MemeHunter/1.0' },
+      signal: AbortSignal.timeout(3000),
+    }).then((r) => (r.ok ? r.json() : null)),
+  ]);
+
+  const vxVal = vxRes.status === 'fulfilled' ? vxRes.value : null;
+  const oeVal = oeRes.status === 'fulfilled' ? oeRes.value : null;
+  const tags = vxVal?.html ? extractMetaTags(vxVal.html) : { title: '', image: '', video: '' };
+  const title = tags.title || oeVal?.title || '';
+
+  // Also extract canonical /comments/ path from oEmbed blockquote if link was a /s/ or redd.it shortlink
+  let embedUrl = meta.embedUrl || '';
+  if (!embedUrl && oeVal?.html) {
+    const hrefMatch = oeVal.html.match(/href=["'](https?:\/\/www\.reddit\.com\/r\/[^"']+\/comments\/[^"']+)["']/i)?.[1];
+    if (hrefMatch) {
+      try {
+        embedUrl = `https://embed.reddit.com${new URL(hrefMatch).pathname}?embed=true&theme=dark`;
+      } catch {}
+    }
+  }
+
+  if (tags.video) {
+    return {
+      meta: {
+        ...meta,
+        mediaType: 'video',
+        videoProvider: 'direct_mp4',
+        resolvedMediaUrl: tags.video,
+        ...(embedUrl ? { embedUrl, fallbackVideoProvider: 'reddit' } : {}),
+        ...(tags.image ? { thumbUrl: tags.image } : {}),
+      },
+      title,
+    };
+  }
+
+  if (tags.image) {
+    return {
+      meta: {
+        ...meta,
+        mediaType: 'image',
+        videoProvider: undefined,
+        resolvedMediaUrl: tags.image,
+        thumbUrl: tags.image,
+        ...(embedUrl ? { embedUrl } : {}),
+      },
+      title,
+    };
+  }
+
+  if (embedUrl) {
+    return {
+      meta: {
+        ...meta,
+        mediaType: 'video',
+        videoProvider: 'reddit',
+        embedUrl,
+      },
+      title,
+    };
+  }
+
+  return { meta, title };
+}
+
 async function resolveGenericOrSocialFallback(url, meta) {
   try {
     if (meta.platform === 'youtube') {
@@ -442,6 +531,7 @@ async function resolveLinkFull(rawInput) {
   if (baseMeta.platform === 'tiktok') resolved = await resolveTikTokDetails(canonicalUrl, baseMeta);
   else if (baseMeta.platform === 'instagram') resolved = await resolveInstagramDetails(canonicalUrl, baseMeta);
   else if (baseMeta.platform === 'x') resolved = await resolveXTwitterDetails(baseMeta);
+  else if (baseMeta.platform === 'reddit') resolved = await resolveRedditDetails(canonicalUrl, baseMeta);
   else resolved = await resolveGenericOrSocialFallback(canonicalUrl, baseMeta);
 
   return {

@@ -647,6 +647,10 @@ window.__mhVideoFallback = function (vid) {
     vid.outerHTML = `<iframe${idAttr} src="https://platform.twitter.com/embed/Tweet.html?id=${encodeURIComponent(twId)}&theme=dark" allowfullscreen loading="lazy"></iframe>`;
     return;
   }
+  if (fb === 'reddit' && vid.dataset.embedUrl) {
+    vid.outerHTML = `<iframe${idAttr} src="${esc(vid.dataset.embedUrl)}" allowfullscreen loading="lazy"></iframe>`;
+    return;
+  }
   const thumb = vid.dataset.thumbUrl || '';
   vid.outerHTML = `
     <div class="ext-thumb-card">
@@ -678,11 +682,14 @@ function renderPlayerHtml(meta, mediaUrl, title = '', idPrefix = '') {
   if (meta.videoProvider === 'twitter' && meta.tweetId) {
     return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://platform.twitter.com/embed/Tweet.html?id=${esc(meta.tweetId)}&theme=dark" allowfullscreen loading="lazy"></iframe>`;
   }
+  if (meta.videoProvider === 'reddit' && meta.embedUrl) {
+    return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="${esc(meta.embedUrl)}" allowfullscreen loading="lazy"></iframe>`;
+  }
   if (meta.videoProvider === 'dailymotion' && meta.dailymotionId) {
     return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.dailymotion.com/embed/video/${esc(meta.dailymotionId)}?start=0" allowfullscreen allow="autoplay; encrypted-media" loading="lazy"></iframe>`;
   }
   if (meta.videoProvider === 'direct_mp4') {
-    return `<video ${idPrefix ? `id="${idPrefix}"` : ''} controls playsinline preload="metadata" src="${esc(mediaUrl)}" poster="${esc(meta.thumbUrl || '')}" data-fb-provider="${esc(meta.fallbackVideoProvider || '')}" data-tiktok-id="${esc(meta.tiktokId || '')}" data-ig-id="${esc(meta.instagramId || '')}" data-ig-kind="${esc(meta.instagramKind || 'reel')}" data-tweet-id="${esc(meta.tweetId || '')}" data-thumb-url="${esc(meta.thumbUrl || '')}" data-source-url="${esc(meta.sourceUrl || mediaUrl)}" onerror="window.__mhVideoFallback(this)"></video>`;
+    return `<video ${idPrefix ? `id="${idPrefix}"` : ''} controls playsinline preload="metadata" src="${esc(mediaUrl)}" poster="${esc(meta.thumbUrl || '')}" data-fb-provider="${esc(meta.fallbackVideoProvider || '')}" data-embed-url="${esc(meta.embedUrl || '')}" data-tiktok-id="${esc(meta.tiktokId || '')}" data-ig-id="${esc(meta.instagramId || '')}" data-ig-kind="${esc(meta.instagramKind || 'reel')}" data-tweet-id="${esc(meta.tweetId || '')}" data-thumb-url="${esc(meta.thumbUrl || '')}" data-source-url="${esc(meta.sourceUrl || mediaUrl)}" onerror="window.__mhVideoFallback(this)"></video>`;
   }
   return `
     <div class="ext-thumb-card">
