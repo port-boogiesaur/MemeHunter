@@ -612,6 +612,52 @@ function buildLineRowHtml(ln = { preset: 'narrator_deadpan', text: '' }) {
     </div>`;
 }
 
+function normalizePastedUrl(raw = '') {
+  const txt = String(raw || '').trim();
+  const match = txt.match(/https?:\/\/[^\s<>"']+/i);
+  if (match) return match[0].replace(/[),.;]+$/, '');
+  if (/^(?:www\.|m\.|vt\.|vm\.)?(?:youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch|x\.com|twitter\.com|reddit\.com|redd\.it|i\.redd\.it|v\.redd\.it|dailymotion\.com|imgur\.com)\//i.test(txt)) {
+    return `https://${txt.split(/\s+/)[0]}`;
+  }
+  return '';
+}
+
+window.__mhVideoFallback = function (vid) {
+  if (!vid || vid.dataset.fbApplied) return;
+  vid.dataset.fbApplied = '1';
+  const wrap = vid.parentElement;
+  if (!wrap) return;
+  const fb = vid.dataset.fbProvider || '';
+  const ttId = vid.dataset.tiktokId || '';
+  const igId = vid.dataset.igId || '';
+  const igKind = vid.dataset.igKind || 'reel';
+  const twId = vid.dataset.tweetId || '';
+  const srcUrl = vid.dataset.sourceUrl || vid.src || '';
+  const idAttr = vid.id ? ` id="${vid.id}"` : '';
+
+  if (fb === 'tiktok' && ttId) {
+    vid.outerHTML = `<iframe${idAttr} src="https://www.tiktok.com/embed/v2/${encodeURIComponent(ttId)}" allowfullscreen loading="lazy"></iframe>`;
+    return;
+  }
+  if (fb === 'instagram' && igId) {
+    vid.outerHTML = `<iframe${idAttr} src="https://www.instagram.com/${encodeURIComponent(igKind)}/${encodeURIComponent(igId)}/embed/" allowfullscreen loading="lazy"></iframe>`;
+    return;
+  }
+  if (fb === 'twitter' && twId) {
+    vid.outerHTML = `<iframe${idAttr} src="https://platform.twitter.com/embed/Tweet.html?id=${encodeURIComponent(twId)}&theme=dark" allowfullscreen loading="lazy"></iframe>`;
+    return;
+  }
+  const thumb = vid.dataset.thumbUrl || '';
+  vid.outerHTML = `
+    <div class="ext-thumb-card">
+      ${thumb ? `<img src="${esc(thumb)}" alt="" />` : ''}
+      <div class="ext-thumb-overlay">
+        <span class="pill video">Stream Blocked — Open Source</span>
+        <a class="btn btn-primary btn-sm" href="${esc(srcUrl)}" target="_blank">Open Link ↗</a>
+      </div>
+    </div>`;
+};
+
 function renderPlayerHtml(meta, mediaUrl, title = '', idPrefix = '') {
   if (meta.mediaType === 'image') {
     return `<img src="${esc(mediaUrl)}" alt="${esc(title)}" />`;
@@ -626,18 +672,24 @@ function renderPlayerHtml(meta, mediaUrl, title = '', idPrefix = '') {
   if (meta.videoProvider === 'instagram' && meta.instagramId) {
     return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.instagram.com/${esc(meta.instagramKind || 'reel')}/${esc(meta.instagramId)}/embed/" allowfullscreen loading="lazy"></iframe>`;
   }
+  if (meta.videoProvider === 'facebook' && meta.embedUrl) {
+    return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="${esc(meta.embedUrl)}" allowfullscreen allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" loading="lazy"></iframe>`;
+  }
+  if (meta.videoProvider === 'twitter' && meta.tweetId) {
+    return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://platform.twitter.com/embed/Tweet.html?id=${esc(meta.tweetId)}&theme=dark" allowfullscreen loading="lazy"></iframe>`;
+  }
   if (meta.videoProvider === 'dailymotion' && meta.dailymotionId) {
     return `<iframe ${idPrefix ? `id="${idPrefix}"` : ''} src="https://www.dailymotion.com/embed/video/${esc(meta.dailymotionId)}?start=0" allowfullscreen allow="autoplay; encrypted-media" loading="lazy"></iframe>`;
   }
   if (meta.videoProvider === 'direct_mp4') {
-    return `<video ${idPrefix ? `id="${idPrefix}"` : ''} controls preload="metadata" src="${esc(mediaUrl)}"></video>`;
+    return `<video ${idPrefix ? `id="${idPrefix}"` : ''} controls playsinline preload="metadata" src="${esc(mediaUrl)}" poster="${esc(meta.thumbUrl || '')}" data-fb-provider="${esc(meta.fallbackVideoProvider || '')}" data-tiktok-id="${esc(meta.tiktokId || '')}" data-ig-id="${esc(meta.instagramId || '')}" data-ig-kind="${esc(meta.instagramKind || 'reel')}" data-tweet-id="${esc(meta.tweetId || '')}" data-thumb-url="${esc(meta.thumbUrl || '')}" data-source-url="${esc(meta.sourceUrl || mediaUrl)}" onerror="window.__mhVideoFallback(this)"></video>`;
   }
   return `
     <div class="ext-thumb-card">
       ${meta.thumbUrl ? `<img src="${esc(meta.thumbUrl)}" alt="${esc(title)}" />` : ''}
       <div class="ext-thumb-overlay">
         <span class="pill p-${esc(meta.platform)}">${esc(meta.subsource || meta.platform)}</span>
-        <a class="btn btn-primary btn-sm" href="${esc(mediaUrl)}" target="_blank">Open Link ↗</a>
+        <a class="btn btn-primary btn-sm" href="${esc(meta.sourceUrl || mediaUrl)}" target="_blank">Open Link ↗</a>
       </div>
     </div>`;
 }
@@ -1250,8 +1302,8 @@ function renderStudioTab() {
       </div>
 
       <div class="studio-url-bar">
-        <input id="stUrlInput" type="url" value="${esc(it.mediaUrl || it.sourceUrl || '')}" placeholder="Paste any YouTube / TikTok / Facebook / IG / X / direct MP4 or Image URL..." />
-        <button type="button" id="stInspectBtn" class="btn btn-sm">Load Preview 🔍</button>
+        <input id="stUrlInput" type="url" value="${esc(it.sourceUrl || it.mediaUrl || '')}" placeholder="Paste any YouTube / TikTok / Facebook / IG / X / direct MP4 or Image URL..." />
+        <button type="button" id="stInspectBtn" class="btn btn-sm" ${studioDraft.inspecting ? 'disabled' : ''}>${studioDraft.inspecting ? 'Loading...' : 'Load Preview 🔍'}</button>
         ${it.sourceUrl ? `<a class="btn btn-sm" href="${esc(it.sourceUrl)}" target="_blank">Open Source ↗</a>` : '<span></span>'}
         <select id="stMediaTypeSel" style="width:auto">
           <option value="video" ${it.mediaType === 'video' ? 'selected' : ''}>Video Mode</option>
@@ -1293,7 +1345,9 @@ function renderStudioTab() {
           <div class="stage-canvas-wrap">
             <div class="stage-frame ${aspectCls} ${cropCls}" id="studioPlayerFrame">
               ${
-                it.mediaUrl
+                studioDraft.inspecting
+                  ? '<div style="color:var(--accent);padding:40px;text-align:center;font-size:0.9rem;font-weight:700">⏳ Resolving link &amp; loading media preview...</div>'
+                  : it.mediaUrl
                   ? renderPlayerHtml(it, it.mediaUrl, it.title, 'studioMediaEl')
                   : '<div style="color:var(--muted);padding:40px;text-align:center;font-size:0.86rem">Paste any URL above or pick a meme/video card to load it in the Studio stage.</div>'
               }
@@ -1513,8 +1567,11 @@ function syncStudioDraftFromDom() {
   if (titleEl) it.title = titleEl.value.trim();
   const urlEl = document.getElementById('stUrlInput');
   if (urlEl && urlEl.value.trim()) {
-    it.mediaUrl = urlEl.value.trim();
-    it.sourceUrl = it.sourceUrl || urlEl.value.trim();
+    const typed = urlEl.value.trim();
+    if (typed !== (it.sourceUrl || '') && typed !== (it.mediaUrl || '')) {
+      it.sourceUrl = typed;
+      it.mediaUrl = typed;
+    }
   }
   const archEl = document.getElementById('stArchetypeSel');
   if (archEl) it.archetype = archEl.value;
@@ -2111,8 +2168,8 @@ document.getElementById('platformChips').addEventListener('change', (e) => {
 });
 
 document.getElementById('quickOpenStudioBtn').addEventListener('click', async () => {
-  const url = document.getElementById('quickUrlInput').value.trim();
-  if (!url || !/^https?:\/\//i.test(url)) return showToast('Paste a valid http(s) URL first.');
+  const url = normalizePastedUrl(document.getElementById('quickUrlInput').value);
+  if (!url) return showToast('Paste a valid YouTube, TikTok, IG, FB, X, MP4 or Image link first.');
   studioDraft = {
     item: createBlankLinkDraft(url),
     sourceKind: 'new_link',
@@ -2122,16 +2179,25 @@ document.getElementById('quickOpenStudioBtn').addEventListener('click', async ()
     activeSpliceIdx: 0,
     subtab: 'clip',
     playbackRate: 1,
+    inspecting: true,
     dirty: false,
   };
   document.getElementById('quickUrlInput').value = '';
   switchTab('studio');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
   await inspectUrlIntoStudioDraft(url);
 });
 
+document.getElementById('quickUrlInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    document.getElementById('quickOpenStudioBtn').click();
+  }
+});
+
 document.getElementById('quickSaveApprovedBtn').addEventListener('click', async () => {
-  const url = document.getElementById('quickUrlInput').value.trim();
-  if (!url || !/^https?:\/\//i.test(url)) return showToast('Paste a valid http(s) URL first.');
+  const url = normalizePastedUrl(document.getElementById('quickUrlInput').value);
+  if (!url) return showToast('Paste a valid YouTube, TikTok, IG, FB, X, MP4 or Image link first.');
   const btn = document.getElementById('quickSaveApprovedBtn');
   btn.disabled = true;
   try {
@@ -2158,24 +2224,53 @@ document.getElementById('quickSaveApprovedBtn').addEventListener('click', async 
 
 async function inspectUrlIntoStudioDraft(url) {
   if (!studioDraft) return;
+  const normalized = normalizePastedUrl(url) || url.trim();
+  studioDraft.inspecting = true;
+  render();
   try {
     const res = await fetch('/api/add-link', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'inspect', url }),
+      body: JSON.stringify({ action: 'inspect', url: normalized }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Inspect failed');
-    studioDraft.item = normalizeItemForStudio({
+
+    const prevSource = studioDraft.item.sourceUrl || '';
+    const isSameSource = prevSource === normalized || prevSource === data.canonicalUrl;
+    const prevTitle = (studioDraft.item.title || '').trim();
+    const isGenericPrevTitle = !prevTitle || /^pasted\s+(youtube|tiktok|instagram|facebook|x|reddit|video|link)/i.test(prevTitle);
+
+    const cleanedBase = {
       ...studioDraft.item,
+      youtubeId: undefined,
+      tiktokId: undefined,
+      instagramId: undefined,
+      instagramKind: undefined,
+      dailymotionId: undefined,
+      tweetId: undefined,
+      tweetUser: undefined,
+      embedUrl: undefined,
+      fallbackVideoProvider: undefined,
+      resolvedMediaUrl: undefined,
+      thumbUrl: '',
+      videoProvider: undefined,
+    };
+
+    const resolvedPlayable = data.meta.resolvedMediaUrl || data.canonicalUrl || normalized;
+    studioDraft.item = normalizeItemForStudio({
+      ...cleanedBase,
       ...data.meta,
-      mediaUrl: url,
-      sourceUrl: url,
-      title: studioDraft.item.title || data.detectedTitle || `Pasted ${data.meta.platform} find`,
+      mediaUrl: resolvedPlayable,
+      sourceUrl: data.canonicalUrl || normalized,
+      title: !isSameSource || isGenericPrevTitle ? data.detectedTitle || `Pasted ${data.meta.platform} find` : prevTitle,
     });
+    studioDraft.inspecting = false;
     render();
     showToast('Studio loaded preview ✓');
   } catch (err) {
+    if (studioDraft) studioDraft.inspecting = false;
+    render();
     showToast(`Preview error: ${err.message}`);
   }
 }
@@ -2288,8 +2383,9 @@ document.getElementById('content').addEventListener('click', async (e) => {
 
     if (e.target.id === 'stInspectBtn') {
       syncStudioDraftFromDom();
-      const url = document.getElementById('stUrlInput').value.trim();
-      if (!url || !/^https?:\/\//i.test(url)) return showToast('Enter a valid http(s) URL');
+      const raw = document.getElementById('stUrlInput').value;
+      const url = normalizePastedUrl(raw);
+      if (!url) return showToast('Enter a valid http(s) URL');
       await inspectUrlIntoStudioDraft(url);
       return;
     }
@@ -3561,6 +3657,13 @@ document.getElementById('content').addEventListener('change', (e) => {
       mobileFiltersBtn.textContent = open ? '⚙️ Hide Filters ▴' : '⚙️ Filters ▾';
     });
   }
+
+  document.getElementById('content').addEventListener('keydown', (e) => {
+    if (e.target.id === 'stUrlInput' && e.key === 'Enter') {
+      e.preventDefault();
+      document.getElementById('stInspectBtn')?.click();
+    }
+  });
 
   document.getElementById('content').addEventListener('input', (e) => {
     if (e.target.id !== 'listFilterInput') return;

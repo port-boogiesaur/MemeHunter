@@ -727,7 +727,9 @@ body.ph-mode .filter-pill.active {
 }
 .paste-quick-label { font-size: 0.8rem; font-weight: 700; color: var(--text); white-space: nowrap; }
 @media (max-width: 760px) {
-  .paste-quick-bar { grid-template-columns: 1fr; }
+  .paste-quick-bar { grid-template-columns: 1fr 1fr; margin-top: 8px; padding-top: 8px; gap: 6px; }
+  .paste-quick-bar .paste-quick-label { display: none; }
+  .paste-quick-bar #quickUrlInput { grid-column: 1 / -1; }
 }
 
 /* CINEMATIC INTRO OVERLAY */

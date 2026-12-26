@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=10" />
+  <link rel="stylesheet" href="/styles.css?v=11" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
@@ -131,6 +131,13 @@
         <button type="button" id="mobileFiltersToggleBtn" class="btn btn-sm mobile-only-btn" aria-expanded="false">⚙️ Filters ▾</button>
       </div>
 
+      <div class="paste-quick-bar">
+        <span class="paste-quick-label">🔗 Drop Link:</span>
+        <input id="quickUrlInput" type="url" placeholder="Paste YouTube / TikTok / IG / FB / X / MP4 / Image URL..." />
+        <button type="button" id="quickOpenStudioBtn" class="btn btn-primary btn-sm">Open in Studio 🎛️</button>
+        <button type="button" id="quickSaveApprovedBtn" class="btn btn-approve btn-sm">Quick Approve ✓</button>
+      </div>
+
       <div id="collapsibleConsoleBody" class="console-collapsible">
         <div class="search-grid-filters">
           <select id="humorSelect">
@@ -162,13 +169,6 @@
           <label class="chip active" data-p="old_archive"><input type="checkbox" value="old_archive" checked /> Old / Classic Archive</label>
           <label class="chip" data-p="video"><input type="checkbox" value="video" /> YouTube / Video Clips</label>
         </div>
-
-        <div class="paste-quick-bar">
-          <span class="paste-quick-label">🔗 Drop Link:</span>
-          <input id="quickUrlInput" type="url" placeholder="Paste YouTube / TikTok / Facebook / IG / X / direct MP4 or Image URL..." />
-          <button type="button" id="quickOpenStudioBtn" class="btn btn-primary btn-sm">Open in Studio 🎛️</button>
-          <button type="button" id="quickSaveApprovedBtn" class="btn btn-approve btn-sm">Quick Approve ✓</button>
-        </div>
       </div>
 
       <div id="statusBar" class="status-bar">Ready.</div>
@@ -182,6 +182,6 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="/app.js?v=10"></script>
+  <script type="module" src="/app.js?v=11"></script>
 </body>
 </html>
