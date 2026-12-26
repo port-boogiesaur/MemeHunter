@@ -1,5 +1,46 @@
 [
   {
+    "id": "tt_ef7fd0b435",
+    "platform": "tiktok",
+    "subsource": "TikTok Raw Clip",
+    "mediaType": "video",
+    "videoProvider": "tiktok",
+    "tiktokId": "7715074588991900949",
+    "title": "HIGHLIGHTS | Dali lang pala maging member ng Skullz, kailangan lang manalo ng Death Race. 😎 Mayroon rin kayang pakay si Ninong kung bakit niya biglang isinali si Gabo sa sindikato? 📺 Coco Martin’s Sigabo Mondays to Fridays | 8:00 PM #CMSigaboTV5 #TodoMaxPrimetimeTV5 #TV5KapatidLivestream Huwag palampasin ang mga aksyon, panoorin ang iba pang highlights: https://bit.ly/CocoMartinsSigaboHighlights",
+    "mediaUrl": "https://www.tiktok.com/@tv5ph/video/7715074588991900949",
+    "thumbUrl": "",
+    "sourceUrl": "https://www.tiktok.com/@tv5ph/video/7715074588991900949",
+    "score": 1100,
+    "era": "any",
+    "durationSec": 30,
+    "clipStart": 0,
+    "clipEnd": 12,
+    "langMode": "ph",
+    "phLang": "mix",
+    "editStyle": "pinoy_vid_cut",
+    "archetype": "pinoy_kanto_random",
+    "revealMode": "video_clip",
+    "formatTarget": "both",
+    "reactionCutaway": "none",
+    "userComment": "",
+    "splices": [
+      {
+        "id": "sp_1",
+        "start": 0,
+        "end": 12,
+        "note": ""
+      }
+    ],
+    "lines": [
+      {
+        "speaker": "setup",
+        "preset": "narrator_deadpan",
+        "text": "HIGHLIGHTS | Dali lang pala maging member ng Skullz, kailangan lang manalo ng Death Race. 😎 Mayroon rin kayang pakay si Ninong kung bakit niya biglang isinali si Gabo sa sindikato? 📺 Coco Martin’s Sigabo Mondays to Fridays | 8:00 PM #CMSigaboTV5 #TodoMaxPrimetimeTV5 #TV5KapatidLivestream Huwag palampasin ang mga aksyon, panoorin ang iba pang highlights: https://bit.ly/CocoMartinsSigaboHighlights"
+      }
+    ],
+    "fetchedAt": "2026-12-26T13:16:13.943Z"
+  },
+  {
     "id": "tt_35c6269421",
     "platform": "tiktok",
     "subsource": "TikTok Raw Clip",
