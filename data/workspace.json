@@ -1,0 +1,117 @@
+{
+  "favorites": [],
+  "presets": [
+    {
+      "id": "preset_viral_reaction",
+      "name": "Viral Reaction",
+      "langMode": "en",
+      "query": "reaction caught on cam",
+      "humorId": "surreal_non_sequitur",
+      "phLang": "mix",
+      "era": "recent",
+      "mediaMode": "images_then_video",
+      "platforms": [
+        "reddit",
+        "tiktok",
+        "instagram",
+        "x"
+      ],
+      "builtin": true
+    },
+    {
+      "id": "preset_animal_chaos",
+      "name": "Animal Chaos",
+      "langMode": "en",
+      "query": "cursed cat dog animal",
+      "humorId": "cursed_visual",
+      "phLang": "mix",
+      "era": "any",
+      "mediaMode": "images_then_video",
+      "platforms": [
+        "reddit",
+        "tiktok",
+        "instagram",
+        "facebook"
+      ],
+      "builtin": true
+    },
+    {
+      "id": "preset_weird_internet",
+      "name": "Weird Internet",
+      "langMode": "en",
+      "query": "unhinged facebook marketplace comment",
+      "humorId": "cursed_visual",
+      "phLang": "mix",
+      "era": "any",
+      "mediaMode": "images_then_video",
+      "platforms": [
+        "reddit",
+        "facebook",
+        "x",
+        "old_archive"
+      ],
+      "builtin": true
+    },
+    {
+      "id": "preset_classic_internet",
+      "name": "Classic Internet",
+      "langMode": "en",
+      "query": "2014 vine rage comic throwback",
+      "humorId": "",
+      "phLang": "mix",
+      "era": "classic",
+      "mediaMode": "images_then_video",
+      "platforms": [
+        "old_archive",
+        "reddit",
+        "facebook",
+        "video"
+      ],
+      "builtin": true
+    },
+    {
+      "id": "preset_gaming_brainrot",
+      "name": "Gaming Chaos",
+      "langMode": "en",
+      "query": "gaming rage mic fail",
+      "humorId": "surreal_non_sequitur",
+      "phLang": "mix",
+      "era": "any",
+      "mediaMode": "images_then_video",
+      "platforms": [
+        "reddit",
+        "tiktok",
+        "instagram",
+        "video"
+      ],
+      "builtin": true
+    },
+    {
+      "id": "preset_pinoy_chaos",
+      "name": "Pinoy Chaos",
+      "langMode": "ph",
+      "query": "kanto laughtrip bisaya binuang",
+      "humorId": "pinoy_kanto_random",
+      "phLang": "mix",
+      "era": "any",
+      "mediaMode": "videos_only",
+      "platforms": [
+        "video",
+        "tiktok",
+        "instagram",
+        "facebook"
+      ],
+      "builtin": true
+    }
+  ],
+  "activity": [
+    {
+      "id": "act_my4l7r8a_6640",
+      "text": "Approved \"memes but it gets funnier every second\" into Episode",
+      "kind": "info",
+      "langMode": "en",
+      "createdAt": "2026-12-26T15:41:48.058Z"
+    }
+  ],
+  "episodeSnapshots": {}
+}
