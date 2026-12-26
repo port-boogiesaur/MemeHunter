@@ -2222,9 +2222,11 @@ document.getElementById('quickSaveApprovedBtn').addEventListener('click', async 
   }
 });
 
-async function inspectUrlIntoStudioDraft(url) {
+async function inspectUrlIntoStudioDraft(url, { forceTitleUpdate = false } = {}) {
   if (!studioDraft) return;
   const normalized = normalizePastedUrl(url) || url.trim();
+  const prevSource = studioDraft.item.sourceUrl || '';
+  const isSameSource = !forceTitleUpdate && (prevSource === normalized);
   studioDraft.inspecting = true;
   render();
   try {
@@ -2236,8 +2238,6 @@ async function inspectUrlIntoStudioDraft(url) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Inspect failed');
 
-    const prevSource = studioDraft.item.sourceUrl || '';
-    const isSameSource = prevSource === normalized || prevSource === data.canonicalUrl;
     const prevTitle = (studioDraft.item.title || '').trim();
     const isGenericPrevTitle = !prevTitle || /^pasted\s+(youtube|tiktok|instagram|facebook|x|reddit|video|link)/i.test(prevTitle);
 
@@ -2263,7 +2263,7 @@ async function inspectUrlIntoStudioDraft(url) {
       ...data.meta,
       mediaUrl: resolvedPlayable,
       sourceUrl: data.canonicalUrl || normalized,
-      title: !isSameSource || isGenericPrevTitle ? data.detectedTitle || `Pasted ${data.meta.platform} find` : prevTitle,
+      title: forceTitleUpdate || !isSameSource || isGenericPrevTitle ? data.detectedTitle || `Pasted ${data.meta.platform} find` : prevTitle,
     });
     studioDraft.inspecting = false;
     render();
@@ -2382,11 +2382,12 @@ document.getElementById('content').addEventListener('click', async (e) => {
     }
 
     if (e.target.id === 'stInspectBtn') {
+      const prevUrl = studioDraft.item.sourceUrl || studioDraft.item.mediaUrl || '';
       syncStudioDraftFromDom();
       const raw = document.getElementById('stUrlInput').value;
       const url = normalizePastedUrl(raw);
       if (!url) return showToast('Enter a valid http(s) URL');
-      await inspectUrlIntoStudioDraft(url);
+      await inspectUrlIntoStudioDraft(url, { forceTitleUpdate: url !== prevUrl });
       return;
     }
 
