@@ -106,6 +106,13 @@
   ],
   "activity": [
     {
+      "id": "act_my4og876_74wx",
+      "text": "Saved audio \"Bro, grabe. Asa man ka\" (Device Voice (Express))",
+      "kind": "audio",
+      "langMode": "en",
+      "createdAt": "2026-12-26T17:12:22.146Z"
+    },
+    {
       "id": "act_my4mzamv_in06",
       "text": "Removed \"He Spent 38 Years Digging A Tunnel By Hand\" from Favorites",
       "kind": "favorite",
@@ -1511,5 +1518,85 @@
         ]
       }
     ]
+  },
+  "audioLab": {
+    "assets": [
+      {
+        "id": "aud_my4og6o5_wje",
+        "title": "Bro, grabe. Asa man ka",
+        "script": "Bro, grabe. Asa man ka gikan? I thought you were already home.",
+        "voiceId": "web_speech_fil",
+        "voiceName": "Device Voice (Express)",
+        "engine": "web-speech",
+        "durationSec": 4.5,
+        "activeVersion": 1,
+        "versions": [
+          {
+            "version": 1,
+            "voiceId": "web_speech_fil",
+            "voiceName": "Device Voice (Express)",
+            "engine": "web-speech",
+            "script": "Bro, grabe. Asa man ka gikan? I thought you were already home.",
+            "durationSec": 4.5,
+            "blobKey": "",
+            "waveformPeaks": [
+              0.25,
+              0.62,
+              0.86,
+              0.88,
+              0.69,
+              0.34,
+              0.54,
+              0.82,
+              0.9,
+              0.75,
+              0.43,
+              0.45,
+              0.77,
+              0.9,
+              0.81,
+              0.52,
+              0.36,
+              0.7,
+              0.89,
+              0.85,
+              0.6,
+              0.27,
+              0.63,
+              0.86,
+              0.88,
+              0.67,
+              0.32,
+              0.56,
+              0.83,
+              0.9,
+              0.74,
+              0.41,
+              0.47,
+              0.78,
+              0.9,
+              0.79,
+              0.5,
+              0.38,
+              0.72,
+              0.89,
+              0.84,
+              0.58,
+              0.29,
+              0.65,
+              0.87,
+              0.87,
+              0.66,
+              0.3
+            ],
+            "createdAt": "2026-12-26T17:12:20.165Z"
+          }
+        ],
+        "tags": [],
+        "createdAt": "2026-12-26T17:12:20.165Z",
+        "updatedAt": "2026-12-26T17:12:22.146Z"
+      }
+    ],
+    "pronunciations": []
   }
 }
