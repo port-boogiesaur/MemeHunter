@@ -20,6 +20,8 @@ export default async function handler(req, res) {
       'restore_declined',
       'approve_declined',
       'delete_declined',
+      'restore_deleted_declined',
+      'restore_queue_batch',
     ];
     if (!id || !validActions.includes(action)) {
       return res.status(400).json({ error: 'Invalid action or id' });
@@ -93,6 +95,23 @@ export default async function handler(req, res) {
       patch.episodes = touchActiveEpisodeOnStore(rawEpisodes, itemMode, nextList);
       await writeMultipleData(patch, `chore(approved): remove ${id}`);
       return res.status(200).json({ ok: true, episodes: patch.episodes });
+    }
+
+    if (action === 'restore_queue_batch') {
+      const items = Array.isArray(body.itemsSnapshot) ? body.itemsSnapshot : [];
+      const existingIds = new Set(queue.map((x) => x.id));
+      const mergedQueue = [...items.filter((x) => x?.id && !existingIds.has(x.id)), ...queue];
+      await writeMultipleData({ candidates: mergedQueue }, `feat(undo): restore ${items.length} queued items`);
+      return res.status(200).json({ ok: true, queue: mergedQueue });
+    }
+
+    if (action === 'restore_deleted_declined') {
+      const item = itemSnapshot;
+      if (!item?.id) return res.status(400).json({ error: 'itemSnapshot required' });
+      declined = [item, ...declined.filter((x) => x.id !== item.id)];
+      if (!decisions.declinedIds.includes(item.id)) decisions.declinedIds.push(item.id);
+      await writeMultipleData({ declined, decisions }, `feat(undo): restore deleted declined ${item.id}`);
+      return res.status(200).json({ ok: true });
     }
 
     if (action === 'delete_declined') {

@@ -9,6 +9,8 @@ import huntHandler from './api/hunt.js';
 import decideHandler from './api/decide.js';
 import humorsHandler from './api/humors.js';
 import addLinkHandler from './api/add-link.js';
+import episodesHandler from './api/episodes.js';
+import workspaceHandler from './api/workspace.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -18,6 +20,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -57,6 +60,8 @@ const ROUTES = {
   '/api/decide': decideHandler,
   '/api/humors': humorsHandler,
   '/api/add-link': addLinkHandler,
+  '/api/episodes': episodesHandler,
+  '/api/workspace': workspaceHandler,
 };
 
 const server = http.createServer(async (req, res) => {

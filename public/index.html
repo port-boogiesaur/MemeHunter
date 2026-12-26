@@ -7,28 +7,26 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=11" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
 
   <!-- CINEMATIC INTRO & EPISODE GATE -->
-  <div id="introOverlay" class="intro-overlay">
+  <div id="introOverlay" class="intro-overlay" role="dialog" aria-modal="true" aria-label="Welcome to MemeHunter">
+    <div class="intro-scanlines" aria-hidden="true"></div>
     <div class="intro-stage">
-      <div class="intro-scanlines" aria-hidden="true"></div>
-      <div class="intro-kicker">CURATION &amp; EDITING ENGINE</div>
-      <h1 class="intro-logo" data-text="MEME HUNTER">
-        MEME <span class="intro-logo-accent">HUNTER</span>
-      </h1>
-      <p class="intro-tagline" id="introTagline">Brainrot &amp; Pinoy Raw Encounter Studio · Multi-Splice · Episode Compiler</p>
+      <div class="intro-kicker">BRAINROT CURATION ENGINE</div>
+      <h1 class="intro-logo">MEME<span class="intro-logo-accent">HUNTER</span></h1>
+      <p class="intro-tagline">Multi-platform meme scraper, link splicer &amp; episode compiler</p>
 
-      <div class="intro-mode-row">
-        <button type="button" class="mode-btn active" id="introModeEnBtn" data-mode="en"><span>🇺🇸</span> EN Memes</button>
-        <button type="button" class="mode-btn" id="introModePhBtn" data-mode="ph"><span>🇵🇭</span> PH Pinoy Vids</button>
+      <div class="intro-mode-row" role="group" aria-label="Select Mode">
+        <button type="button" class="mode-btn active" id="introModeEnBtn" data-mode="en">🇺🇸 EN Memes</button>
+        <button type="button" class="mode-btn" id="introModePhBtn" data-mode="ph">🇵🇭 PH Pinoy Vids</button>
       </div>
 
       <div id="introCard" class="intro-card">
-        <div class="intro-loading">Loading workspace &amp; episodes...</div>
+        <div class="intro-loading">Loading episode state...</div>
       </div>
     </div>
   </div>
@@ -48,6 +46,59 @@
         <button type="button" id="scSaveNowBtn" class="btn btn-approve">Save Now 💾</button>
         <button type="button" id="scContinueApprovingBtn" class="btn btn-primary">Continue Approving ▶</button>
         <button type="button" id="scContinueNewBtn" class="btn btn-decline">Continue New Episode (Discard) ↻</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMMAND PALETTE (CTRL+K / CMD+K) -->
+  <div id="cmdPaletteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="cmd-card">
+      <div class="cmd-input-row">
+        <span class="cmd-icon">⌘</span>
+        <input id="cmdPaletteInput" type="text" placeholder="Type any action, view, preset, or episode..." autocomplete="off" />
+        <span class="kbd-key">ESC</span>
+      </div>
+      <div id="cmdPaletteList" class="cmd-list"></div>
+    </div>
+  </div>
+
+  <!-- PRE-EXPORT CHECKLIST MODAL -->
+  <div id="preExportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Pre-Export Checklist">
+    <div class="modal-card">
+      <div class="modal-warn-pill" style="color:var(--accent);background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.4)">PRE-EXPORT VALIDATION</div>
+      <h2 id="preExportTitle" style="margin:0 0 8px">Episode Export Check</h2>
+      <div id="preExportList" class="preexport-list"></div>
+      <div class="modal-actions" style="margin-top:16px">
+        <button type="button" id="preExportCancelBtn" class="btn btn-sm">Cancel</button>
+        <button type="button" id="preExportBriefBtn" class="btn btn-sm">📋 Copy Edit Brief</button>
+        <button type="button" id="preExportConfirmBtn" class="btn btn-approve btn-sm">Export Episode JSON ↓</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EPISODE TEMPLATE PICKER MODAL -->
+  <div id="templateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Episode Template Picker">
+    <div class="modal-card">
+      <div class="modal-warn-pill" style="color:var(--accent);background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.4)">EPISODE STRUCTURE</div>
+      <h2 style="margin:0 0 6px">Apply Episode Template</h2>
+      <p class="modal-desc">Guide this episode's pacing using standard role slots (Hook, Setup, Main, Reaction, Punchline).</p>
+      <div id="templateList" class="template-list"></div>
+      <div class="modal-actions" style="margin-top:14px">
+        <button type="button" id="templateCloseBtn" class="btn btn-sm">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VERSION HISTORY / AUTOSAVE SNAPSHOTS MODAL -->
+  <div id="versionHistoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Episode Version History">
+    <div class="modal-card">
+      <div class="modal-warn-pill" style="color:#c4b5fd;background:rgba(139,92,246,0.16);border-color:rgba(139,92,246,0.4)">VERSION HISTORY</div>
+      <h2 id="vhTitle" style="margin:0 0 6px">Episode Snapshots</h2>
+      <p class="modal-desc">Restore any saved checkpoint if you want to roll back splice or clip changes.</p>
+      <div id="vhList" class="vh-list"></div>
+      <div class="modal-actions" style="margin-top:14px">
+        <button type="button" id="vhSaveSnapBtn" class="btn btn-primary btn-sm">Save Checkpoint Now</button>
+        <button type="button" id="vhCloseBtn" class="btn btn-sm">Close</button>
       </div>
     </div>
   </div>
@@ -83,16 +134,23 @@
             <span>🇵🇭</span> PH Pinoy Vids
           </button>
         </div>
+        <button type="button" id="cmdPaletteBtn" class="btn-cmd-trigger" title="Open Command Palette (Ctrl+K)">
+          <span>⌘K</span><span class="cmd-trigger-lbl">Commands</span>
+        </button>
         <span id="storageBadge" class="badge">Connecting...</span>
       </div>
 
-      <nav class="tabs">
-        <button class="tab active" data-tab="queue" id="tabQueue">Review Queue (0)</button>
-        <button class="tab" data-tab="approved" id="tabApproved">Approved Pack (0)</button>
+      <nav class="tabs" aria-label="Workspace Sections">
+        <button class="tab active" data-tab="home" id="tabHome">🏠 Home</button>
+        <button class="tab" data-tab="queue" id="tabQueue">🔎 Queue (0)</button>
+        <button class="tab" data-tab="review" id="tabReview">⚡ Rapid Review</button>
+        <button class="tab" data-tab="approved" id="tabApproved">📦 Approved (0)</button>
+        <button class="tab" data-tab="favorites" id="tabFavorites">⭐ Favorites (0)</button>
         <button class="tab" data-tab="studio" id="tabStudio">🎛️ Studio</button>
-        <button class="tab" data-tab="declined" id="tabDeclined">Declined (0)</button>
-        <button class="tab" data-tab="episodes" id="tabEpisodes">Episodes (0)</button>
-        <button class="tab" data-tab="humors" id="tabHumors">Humor Brain</button>
+        <button class="tab" data-tab="library" id="tabLibrary">📚 Library</button>
+        <button class="tab" data-tab="humors" id="tabHumors">🧠 Brain</button>
+        <span id="tabEpisodes" class="hidden" aria-hidden="true">Episodes (0)</span>
+        <span id="tabDeclined" class="hidden" aria-hidden="true">Declined (0)</span>
       </nav>
     </div>
 
@@ -107,6 +165,7 @@
           <span class="ep-stats" id="epStatsLabel">0 clips · 0 splices</span>
         </div>
         <div class="episode-hud-actions">
+          <button type="button" class="btn btn-sm" id="epHistoryBtn" title="Version History &amp; Snapshots">🕒 History</button>
           <button type="button" class="btn btn-approve btn-sm" id="saveEpisodeBtn">Save Episode 💾</button>
           <button type="button" class="btn btn-sm" id="newEpisodeBtn">+ New Episode</button>
         </div>
@@ -118,7 +177,7 @@
     <div class="console-card">
       <div class="mode-banner" id="modeBanner">
         <span id="modeBannerTitle">Caldruki EN Brainrot Mode</span>
-        <span class="banner-sub" id="modeBannerSub">Zero politics · Images + Video fallback across Reddit, Facebook, TikTok, X &amp; Classic Archives</span>
+        <span class="banner-sub" id="modeBannerSub">Zero politics · Images + Video fallback across Reddit, Facebook, TikTok, Instagram, X &amp; Classic Archives</span>
       </div>
 
       <div class="search-quick-mobile">
@@ -128,12 +187,18 @@
         <button id="huntBtn" class="btn btn-primary">
           <span id="huntBtnLabel">Hunt Memes</span>
         </button>
-        <button type="button" id="mobileFiltersToggleBtn" class="btn btn-sm mobile-only-btn" aria-expanded="false">⚙️ Filters ▾</button>
+        <button type="button" id="mobileFiltersToggleBtn" class="btn btn-sm" aria-expanded="false">Advanced Filters ▾</button>
+      </div>
+
+      <!-- SAVED & QUICK HUNT PRESETS -->
+      <div class="preset-bar">
+        <div id="presetPillsRow" class="preset-pills"></div>
+        <button type="button" id="savePresetBtn" class="btn btn-sm" title="Save current query &amp; filters as a preset">+ Save Preset</button>
       </div>
 
       <div class="paste-quick-bar">
         <span class="paste-quick-label">🔗 Drop Link:</span>
-        <input id="quickUrlInput" type="url" placeholder="Paste YouTube / TikTok / IG / FB / X / MP4 / Image URL..." />
+        <input id="quickUrlInput" type="url" placeholder="Paste YouTube / TikTok / IG / FB / Reddit / X / MP4 / Image URL..." />
         <button type="button" id="quickOpenStudioBtn" class="btn btn-primary btn-sm">Open in Studio 🎛️</button>
         <button type="button" id="quickSaveApprovedBtn" class="btn btn-approve btn-sm">Quick Approve ✓</button>
       </div>
@@ -182,6 +247,6 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="/app.js?v=11"></script>
+  <script type="module" src="/app.js?v=12"></script>
 </body>
 </html>
