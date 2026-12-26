@@ -106,6 +106,13 @@
   ],
   "activity": [
     {
+      "id": "act_my4m3am3_jl15",
+      "text": "Declined \"He Spent 38 Years Digging A Tunnel By Hand\"",
+      "kind": "info",
+      "langMode": "en",
+      "createdAt": "2026-12-26T16:06:19.515Z"
+    },
+    {
       "id": "act_my4m33vb_74fi",
       "text": "Approved \"He Spent 38 Years Digging A Tunnel By Hand\" into Episode",
       "kind": "info",
