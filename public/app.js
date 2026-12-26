@@ -2353,12 +2353,17 @@ async function runAudioLabGeneration() {
     enqueueSync(() => persistAudioAssetToWorkspace({ ...audioLabDraft }));
     showToast(`Generated Version ${nextVer} (${res.voiceName})`);
   } catch (err) {
-    audioLabError = {
-      code: err?.code || 'ENGINE_LOAD_FAILED',
-      userMessage: err?.userMessage || 'Voice generation failed.',
-      canUseFallbackEngine: err?.canUseFallbackEngine !== false,
-      technical: err?.technical || err?.message || String(err),
-    };
+    if (err?.code === 'ABORTED' || err?.name === 'AbortError') {
+      audioLabError = null;
+      showToast('Voice generation cancelled');
+    } else {
+      audioLabError = {
+        code: err?.code || 'ENGINE_LOAD_FAILED',
+        userMessage: err?.userMessage || 'Voice generation failed.',
+        canUseFallbackEngine: err?.canUseFallbackEngine !== false,
+        technical: err?.technical || err?.message || String(err),
+      };
+    }
   } finally {
     audioLabGenerating = false;
     audioLabAbortController = null;
@@ -2684,7 +2689,7 @@ function switchTab(tabName) {
   closeMobileSidebar();
   const navTab = target === 'review' ? 'queue' : target;
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
-  const mobMap = { home: 'home', queue: 'queue', review: 'queue', approved: 'approved', studio: 'studio', favorites: 'favorites', library: 'favorites', episodes: 'episodes' };
+  const mobMap = { home: 'home', queue: 'queue', review: 'queue', approved: 'approved', studio: 'studio', audiolab: 'studio', favorites: 'favorites', library: 'favorites', episodes: 'episodes' };
   document.querySelectorAll('.mob-nav-btn[data-mob-tab]').forEach((b) => b.classList.toggle('active', b.dataset.mobTab === (mobMap[target] || target)));
   render();
 }
@@ -4163,6 +4168,10 @@ document.getElementById('content').addEventListener('click', async (e) => {
     if (e.target.id === 'alCancelGenBtn') {
       audioLabAbortController?.abort();
       audioEngine.cancel();
+      audioLabGenerating = false;
+      audioLabProgress = null;
+      audioLabError = null;
+      render();
       return;
     }
     if (e.target.id === 'alSwitchFallbackBtn') {

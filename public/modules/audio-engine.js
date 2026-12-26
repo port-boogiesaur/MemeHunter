@@ -324,6 +324,19 @@ function splitIntoBreathChunks(text) {
   return merged;
 }
 
+function withAbortSignal(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(Object.assign(new Error('Aborted'), { code: 'ABORTED' }));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(Object.assign(new Error('Aborted'), { code: 'ABORTED' }));
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve(promise).then(
+      (val) => { signal.removeEventListener('abort', onAbort); resolve(val); },
+      (err) => { signal.removeEventListener('abort', onAbort); reject(err); }
+    );
+  });
+}
+
 class MemeHunterAudioEngine {
   constructor() {
     this.models = new Map();
@@ -378,8 +391,9 @@ class MemeHunterAudioEngine {
     onProgress?.({ phase: 'loading_runtime', pct: 8, message: 'Preparing Filipino Male voice runtime...' });
     let mod;
     try {
-      mod = await import(TRANSFORMERS_CDN);
+      mod = await withAbortSignal(import(TRANSFORMERS_CDN), signal);
     } catch (err) {
+      if (err?.code === 'ABORTED') throw err;
       throw Object.assign(new Error(err?.message || 'Could not load neural runtime CDN'), { code: 'RUNTIME_LOAD_FAILED' });
     }
     if (signal?.aborted) throw Object.assign(new Error('Aborted'), { code: 'ABORTED' });
@@ -388,7 +402,7 @@ class MemeHunterAudioEngine {
     onProgress?.({ phase: 'downloading_model', pct: 18, message: 'Downloading & caching Filipino Male neural voice (~38MB first time)...' });
 
     try {
-      const synth = await mod.pipeline('text-to-speech', MMS_TGL_MODEL_ID, {
+      const pipePromise = mod.pipeline('text-to-speech', MMS_TGL_MODEL_ID, {
         dtype: 'q8',
         progress_callback: (ev) => {
           if (signal?.aborted) return;
@@ -404,9 +418,11 @@ class MemeHunterAudioEngine {
           }
         },
       });
+      const synth = await withAbortSignal(pipePromise, signal);
       this.models.set('transformers-mms-tgl', synth);
       return synth;
     } catch (err) {
+      if (err?.code === 'ABORTED') throw err;
       throw Object.assign(new Error(err?.message || 'Model initialization failed'), { code: 'MODEL_LOAD_FAILED' });
     }
   }
@@ -418,9 +434,10 @@ class MemeHunterAudioEngine {
     onProgress?.({ phase: 'loading_runtime', pct: 10, message: 'Loading Kokoro local voice runtime...' });
     let KokoroTTS;
     try {
-      const mod = await import(KOKORO_CDN);
+      const mod = await withAbortSignal(import(KOKORO_CDN), signal);
       KokoroTTS = mod.KokoroTTS;
     } catch (err) {
+      if (err?.code === 'ABORTED') throw err;
       throw Object.assign(new Error(err?.message || 'Could not load Kokoro CDN'), { code: 'RUNTIME_LOAD_FAILED' });
     }
     if (signal?.aborted) throw Object.assign(new Error('Aborted'), { code: 'ABORTED' });
@@ -433,10 +450,11 @@ class MemeHunterAudioEngine {
           pct: 25,
           message: `Preparing English neural voice (${dev.toUpperCase()})...`,
         });
-        const tts = await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, { dtype: 'q8', device: dev });
+        const tts = await withAbortSignal(KokoroTTS.from_pretrained(KOKORO_MODEL_ID, { dtype: 'q8', device: dev }), signal);
         this.models.set('kokoro-82m', tts);
         return tts;
       } catch (err) {
+        if (err?.code === 'ABORTED') throw err;
         if (dev === 'wasm') {
           throw Object.assign(new Error(err?.message || 'Kokoro model load failed'), { code: 'MODEL_LOAD_FAILED' });
         }
@@ -480,7 +498,7 @@ class MemeHunterAudioEngine {
         const gapSamples = Math.round(sr * 0.14);
         for (let i = 0; i < chunks.length; i++) {
           if (signal?.aborted) throw Object.assign(new Error('Aborted'), { code: 'ABORTED' });
-          const out = await synth(chunks[i]);
+          const out = await withAbortSignal(synth(chunks[i]), signal);
           sr = Number(out.sampling_rate || 16000);
           pieces.push(out.audio);
           if (i < chunks.length - 1) pieces.push(new Float32Array(gapSamples));

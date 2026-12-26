@@ -2029,7 +2029,7 @@ body.sidebar-open .stage-frame iframe {
 
 @media (max-width: 1120px) {
   .al-grid { grid-template-columns: minmax(0, 1fr) 280px; }
-  .al-library-col { grid-column: 1 / -1; border-right: none; border-bottom: 1px solid var(--border-subtle); max-height: 210px; }
+  .al-library-col { grid-column: 1 / -1; order: 3; border-right: none; border-top: 1px solid var(--border-subtle); max-height: 220px; }
   .al-library-list { flex-direction: row; overflow-x: auto; }
   .al-asset-row { min-width: 210px; }
 }
@@ -2037,7 +2037,7 @@ body.sidebar-open .stage-frame iframe {
   .al-grid { grid-template-columns: 1fr; }
   .al-voices-col { order: 1; border-left: none; border-bottom: 1px solid var(--border-subtle); }
   .al-main-col { order: 2; padding: 12px; }
-  .al-library-col { order: 3; border-top: 1px solid var(--border-subtle); border-bottom: none; max-height: none; }
+  .al-library-col { grid-column: auto; order: 3; border-top: 1px solid var(--border-subtle); border-bottom: none; max-height: none; }
   .al-library-list { flex-direction: column; max-height: 260px; }
   .al-pron-add-row { grid-template-columns: 1fr; }
   .al-pron-add-row > span { display: none; }
