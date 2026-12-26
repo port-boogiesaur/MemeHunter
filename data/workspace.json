@@ -1,55 +1,5 @@
 {
-  "favorites": [
-    {
-      "langMode": "en",
-      "id": "ia_5fd6bad4c9",
-      "platform": "video",
-      "subsource": "archive.org (2024)",
-      "mediaType": "video",
-      "title": "He Spent 38 Years Digging A Tunnel By Hand",
-      "mediaUrl": "https://archive.org/download/save-tube.-app-he-spent-38-years-digging-a-tunnel-by-hand/SaveTube.App-He%20Spent%2038%20Years%20Digging%20A%20Tunnel%20By%20Hand.ia.mp4",
-      "thumbUrl": "https://archive.org/services/img/save-tube.-app-he-spent-38-years-digging-a-tunnel-by-hand",
-      "sourceUrl": "https://archive.org/details/save-tube.-app-he-spent-38-years-digging-a-tunnel-by-hand",
-      "score": 500,
-      "era": "any",
-      "clipStart": 0,
-      "clipEnd": 10,
-      "durationSec": 30,
-      "videoProvider": "direct_mp4",
-      "archetype": "cursed_visual",
-      "revealMode": "video_clip",
-      "formatTarget": "both",
-      "reactionCutaway": "none",
-      "lines": [
-        {
-          "speaker": "speaker_1",
-          "targetSplice": "all",
-          "preset": "narrator_deadpan",
-          "text": "He Spent 38 Years Digging A Tunnel By Hand"
-        }
-      ],
-      "fetchedAt": "2026-12-23T05:25:50.234Z",
-      "userComment": "",
-      "splices": [
-        {
-          "id": "sp_1",
-          "start": 0,
-          "end": 10,
-          "role": "main",
-          "muteAudio": false,
-          "crop": {
-            "top": 0,
-            "right": 0,
-            "bottom": 0,
-            "left": 0
-          },
-          "watermarks": [],
-          "note": ""
-        }
-      ],
-      "favoritedAt": "2026-12-26T16:30:57.069Z"
-    }
-  ],
+  "favorites": [],
   "presets": [
     {
       "id": "preset_viral_reaction",
@@ -155,6 +105,13 @@
     }
   ],
   "activity": [
+    {
+      "id": "act_my4mzamv_in06",
+      "text": "Removed \"He Spent 38 Years Digging A Tunnel By Hand\" from Favorites",
+      "kind": "favorite",
+      "langMode": "en",
+      "createdAt": "2026-12-26T16:31:12.535Z"
+    },
     {
       "id": "act_my4myyp9_xdot",
       "text": "Starred \"He Spent 38 Years Digging A Tunnel By Hand\" in Favorites",
