@@ -106,6 +106,13 @@
   ],
   "activity": [
     {
+      "id": "act_my4lnbjq_jn5x",
+      "text": "Declined \"He Spent 38 Years Digging A Tunnel By Hand\"",
+      "kind": "info",
+      "langMode": "en",
+      "createdAt": "2026-12-26T15:53:54.230Z"
+    },
+    {
       "id": "act_my4lmuz5_8qop",
       "text": "Removed \"He Spent 38 Years Digging A Tunnel By Hand\" from Favorites",
       "kind": "favorite",
