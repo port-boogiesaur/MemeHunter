@@ -37,21 +37,23 @@ export function buildTagsCollectionsBarHtml(item, esc) {
 
 export function renderSourceRecoveryHtml(meta, mediaUrl, title, esc, { showRemove = false } = {}) {
   const src = meta.sourceUrl || mediaUrl || '';
+  const techDetail = meta.lastError || `provider=${meta.videoProvider || 'external'} | type=${meta.mediaType || 'video'}`;
   return `
     <div class="source-recovery-card" data-recovery-url="${esc(src)}">
       ${meta.thumbUrl ? `<img src="${esc(meta.thumbUrl)}" alt="${esc(title)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.2;pointer-events:none" />` : ''}
       <div style="position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:340px">
         <span class="pill p-${esc(meta.platform || 'video')}">SOURCE UNAVAILABLE · ${esc((meta.platform || 'link').toUpperCase())}</span>
-        <div style="font-size:0.84rem;font-weight:700;color:var(--text)">Direct playable stream unavailable</div>
+        <div style="font-size:0.84rem;font-weight:700;color:var(--text)">Preview stream is unavailable right now</div>
         <div class="source-recovery-steps">
-          <div>✓ Checked redirect &amp; media metadata</div>
-          <div>✓ Checked embed player availability</div>
+          <div>Some social links expire or block direct embeds.</div>
+          <div>Try re-resolving or open the original post directly.</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:4px">
-          <button type="button" class="btn btn-primary btn-sm do-retry-source" data-url="${esc(src)}">↻ Retry</button>
+          <button type="button" class="btn btn-primary btn-sm do-retry-source" data-url="${esc(src)}">↻ Retry Resolve</button>
           ${src ? `<a class="btn btn-sm" href="${esc(src)}" target="_blank">Open Original ↗</a>` : ''}
           ${showRemove ? `<button type="button" class="btn btn-decline btn-sm do-remove">Remove</button>` : ''}
         </div>
+        <details class="tech-details"><summary>Technical details</summary><pre>${esc(techDetail)}</pre></details>
       </div>
     </div>`;
 }
@@ -188,18 +190,28 @@ export function renderHomeDashboard({
       <div class="dash-hero">
         <div class="dash-kicker">${langMode === 'ph' ? '🇵🇭 PINOY RAW VID WORKSPACE' : '🇺🇸 EN BRAINROT WORKSPACE'} · ${esc(activeEpName)}</div>
         <h2>What do you want to do?</h2>
+        <div class="home-quick-row">
+          <input id="homeQuickInput" type="text" placeholder="Type a keyword to hunt OR paste any TikTok / IG / Reddit / YouTube URL..." />
+          <button type="button" id="homeQuickHuntBtn" class="btn ${queue.length === 0 ? 'btn-primary' : ''} btn-sm">🔎 Quick Hunt</button>
+          <button type="button" id="homeQuickLinkBtn" class="btn btn-sm">🎛️ Paste to Studio</button>
+        </div>
         <div class="dash-hero-actions">
-          <button type="button" id="dashQuickHunt" class="btn btn-primary">🔎 Hunt Memes</button>
-          <button type="button" id="dashQuickReview" class="btn">⚡ Rapid Review (${queue.length})</button>
-          <button type="button" id="dashQuickApproved" class="btn">🎬 Continue Current Episode</button>
+          ${
+            queue.length > 0
+              ? `<button type="button" id="dashQuickReview" class="btn btn-primary">⚡ Rapid Review (${queue.length})</button>
+                 <button type="button" id="dashQuickHunt" class="btn">🔎 Hunt Queue</button>`
+              : `<button type="button" id="dashQuickHunt" class="btn btn-primary">🔎 Hunt Memes</button>
+                 <button type="button" id="dashQuickReview" class="btn">⚡ Rapid Review (0)</button>`
+          }
+          <button type="button" id="dashQuickApproved" class="btn">🎬 Continue Episode ${activeNum}</button>
           <button type="button" id="dashQuickStudio" class="btn">🎛️ Open Studio</button>
-          <button type="button" id="dashQuickLibrary" class="btn">📚 Library &amp; Episodes</button>
+          <button type="button" id="dashQuickLibrary" class="btn">📚 Search Library</button>
           <button type="button" id="dashQuickBrain" class="btn">🧠 Humor Brain</button>
         </div>
         <div class="dash-stat-strip">
           <div class="dash-stat"><b>Episode ${activeNum}</b><span>${isSaved ? 'Saved ✓' : approved.length ? 'Unsaved draft ●' : 'Ready for clips'}</span></div>
           <div class="dash-stat"><b>${queue.length}</b><span>Candidates waiting</span></div>
-          <div class="dash-stat"><b>${approved.length}</b><span>Approved (${health.pct}% ready)</span></div>
+          <div class="dash-stat"><b>${approved.length}</b><span>In Episode (${health.pct}% ready)</span></div>
           <div class="dash-stat"><b>${favs.length}</b><span>Starred Favorites</span></div>
           <div class="dash-stat"><b>${declined.length}</b><span>Declined Archive</span></div>
         </div>
@@ -263,8 +275,12 @@ export function renderRapidReviewView({ item, idx, total, sortMode, isFav, prio,
   if (!item) {
     return `
       <div class="empty">
-        <b>Queue reviewed! Nothing waiting right now.</b><br/>
-        Hunt fresh memes above, drop a link, or browse Favorites.
+        <b>Rapid Review Complete — Queue is Empty</b><br/>
+        <span style="color:var(--muted)">Every incoming meme/video candidate has been triaged.</span>
+        <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+          <button type="button" id="rrEmptyHuntBtn" class="btn btn-primary btn-sm">🔎 Hunt Fresh Memes</button>
+          <button type="button" id="rrEmptyApprovedBtn" class="btn btn-sm">📦 View Episode Pack</button>
+        </div>
       </div>`;
   }
 
@@ -326,7 +342,18 @@ export function renderRapidReviewView({ item, idx, total, sortMode, isFav, prio,
     </div>`;
 }
 
-export function renderFavoritesView({ favorites, approvedIds, query, colFilter, esc, renderPlayerHtml }) {
+export function renderFavoritesView({
+  favorites,
+  approvedIds,
+  query,
+  colFilter,
+  selectedIds = new Set(),
+  recentEpisodes = [],
+  activeEpNumber = 1,
+  openPickerId = '',
+  esc,
+  renderPlayerHtml,
+}) {
   const q = (query || '').trim().toLowerCase();
   const filtered = favorites.filter((f) => {
     if (colFilter && colFilter !== 'all' && !(f.collections || []).includes(colFilter)) return false;
@@ -344,42 +371,144 @@ export function renderFavoritesView({ favorites, approvedIds, query, colFilter, 
         ${COLLECTIONS.map((c) => `<button type="button" class="filter-pill fav-col-pill ${colFilter === c ? 'active' : ''}" data-col="${esc(c)}">${esc(c)}</button>`).join('')}
       </div>
       <div class="toolbar-right">
-        <input id="favSearchInput" class="toolbar-search" type="search" value="${esc(query || '')}" placeholder="Search favorites..." />
+        <input id="favSearchInput" class="toolbar-search" type="search" value="${esc(query || '')}" placeholder="Search starred favorites..." />
       </div>
     </div>`;
 
-  if (!filtered.length) {
-    return `${filterBar}<div class="empty"><b>${favorites.length ? 'No favorites match your filter.' : 'No Favorites starred yet.'}</b><br/>Star clips with <b>☆</b> when you like them for a future episode without approving yet.</div>`;
-  }
-
-  const rows = filtered
-    .map((it) => {
-      const inEp = approvedIds.has(it.id);
+  const renderRows = () => {
+    if (!filtered.length) {
       return `
-      <div class="card" data-id="${esc(it.id)}" data-fav="true">
-        <div class="media-box">
-          ${renderPlayerHtml(it, it.mediaUrl, it.title)}
-        </div>
-        <div>
-          <div class="meta">
-            <span class="pill ${it.mediaType === 'video' ? 'video' : ''}">${esc((it.mediaType || 'video').toUpperCase())}</span>
+        <div class="empty">
+          <b>${favorites.length ? 'No favorites match this filter' : 'No Favorites Starred Yet'}</b><br/>
+          <span style="color:var(--muted)">${
+            favorites.length
+              ? 'Try another collection pill or clear your search filter.'
+              : 'Star clips with ☆ while reviewing so great memes stay saved until you need them in an episode.'
+          }</span>
+          <div style="margin-top:12px">
+            <button type="button" id="favEmptyHuntBtn" class="btn btn-primary btn-sm">🔎 Hunt Memes →</button>
+          </div>
+        </div>`;
+    }
+
+    return filtered
+      .map((it) => {
+        const inEp = approvedIds.has(it.id);
+        const checked = selectedIds.has(it.id);
+        const menuOpen = openPickerId === it.id;
+        const recentOpts = recentEpisodes
+          .slice(0, 4)
+          .map((ep) => `<button type="button" class="ep-add-opt do-add-to-target-ep" data-id="${esc(it.id)}" data-ep-id="${esc(ep.id)}">Episode ${ep.number} — ${esc((ep.summary || '').slice(0, 26))}</button>`)
+          .join('');
+
+        return `
+        <div class="card" data-id="${esc(it.id)}" data-fav="true">
+          <div class="media-box">
+            ${renderPlayerHtml(it, it.mediaUrl, it.title)}
+          </div>
+          <div>
+            <div class="meta">
+              <label class="card-select-wrap" title="Select for batch action">
+                <input type="checkbox" class="card-select-chk" data-id="${esc(it.id)}" ${checked ? 'checked' : ''} />
+                Select
+              </label>
+              <span class="pill ${it.mediaType === 'video' ? 'video' : ''}">${esc((it.mediaType || 'video').toUpperCase())}</span>
+              <span class="pill p-${esc(it.platform)}">${esc(it.platform)}</span>
+              <span class="pill">${esc((it.langMode || 'en').toUpperCase())}</span>
+              ${inEp ? `<span class="ep-save-state saved">In Episode ${activeEpNumber} ✓</span>` : ''}
+            </div>
+            <h3 style="margin:2px 0 8px">${esc(it.title || 'Untitled')}</h3>
+            ${buildTagsCollectionsBarHtml(it, esc)}
+            <div class="actions">
+              <button type="button" class="btn btn-sm do-open-fav-studio">Open in Studio 🎛️</button>
+              <button type="button" class="btn btn-sm btn-star active do-toggle-fav">★ Unstar</button>
+              <div class="ep-add-wrap">
+                <button type="button" class="btn btn-approve btn-sm do-toggle-ep-menu" data-id="${esc(it.id)}">${inEp ? `In Ep ${activeEpNumber} ▾` : `+ Add to Episode ${activeEpNumber} ▾`}</button>
+                ${
+                  menuOpen
+                    ? `<div class="ep-add-menu">
+                        <button type="button" class="ep-add-opt do-add-to-target-ep" data-id="${esc(it.id)}" data-ep-id="active"><b>Current: Episode ${activeEpNumber}</b> ${inEp ? '✓' : '→'}</button>
+                        ${recentOpts}
+                      </div>`
+                    : ''
+                }
+              </div>
+            </div>
+          </div>
+        </div>`;
+      })
+      .join('');
+  };
+
+  return `${filterBar}<div id="favoritesListWrap">${renderRows()}</div>`;
+}
+
+export function renderFavoritesListInner(opts) {
+  const html = renderFavoritesView(opts);
+  const idx = html.indexOf('<div id="favoritesListWrap">');
+  return idx >= 0 ? html.slice(idx + '<div id="favoritesListWrap">'.length, -6) : html;
+}
+
+export function renderGlobalLibraryResultsHtml({
+  results,
+  limit = 60,
+  selectedIds = new Set(),
+  activeEpNumber = 1,
+  openPickerId = '',
+  recentEpisodes = [],
+  esc,
+}) {
+  if (!results.length) {
+    return `
+      <div class="empty">
+        <b>No Matching Clips Found</b><br/>
+        <span style="color:var(--muted)">Try clearing location, collection, or tag filters — or hunt new candidates.</span>
+      </div>`;
+  }
+  const slice = results.slice(0, limit);
+  const rows = slice
+    .map((r) => {
+      const it = r.item;
+      const checked = selectedIds.has(it.id);
+      const menuOpen = openPickerId === `lib_${it.id}`;
+      const recentOpts = recentEpisodes
+        .slice(0, 4)
+        .map((ep) => `<button type="button" class="ep-add-opt do-add-to-target-ep" data-id="${esc(it.id)}" data-ep-id="${esc(ep.id)}">Episode ${ep.number} — ${esc((ep.summary || '').slice(0, 24))}</button>`)
+        .join('');
+      return `
+      <div class="action-row" data-lib-id="${esc(it.id)}" data-lib-bucket="${esc(r.bucket)}">
+        <div style="min-width:0;flex:1">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px">
+            <input type="checkbox" class="card-select-chk" data-id="${esc(it.id)}" ${checked ? 'checked' : ''} title="Select clip" />
             <span class="pill p-${esc(it.platform)}">${esc(it.platform)}</span>
-            <span class="pill">${esc((it.langMode || 'en').toUpperCase())}</span>
-            ${inEp ? '<span class="ep-save-state saved">In Active Episode ✓</span>' : ''}
+            <span class="pill">${esc(r.location)}</span>
+            ${(it.tags || []).slice(0, 3).map((t) => `<span class="tag-chip active">#${esc(t)}</span>`).join('')}
           </div>
-          <h3 style="margin:2px 0 8px">${esc(it.title || 'Untitled')}</h3>
-          ${buildTagsCollectionsBarHtml(it, esc)}
-          <div class="actions">
-            <button type="button" class="btn btn-sm do-open-fav-studio">Open in Studio 🎛️</button>
-            <button type="button" class="btn btn-sm btn-star active do-toggle-fav">★ Remove Star</button>
-            <button type="button" class="btn btn-approve btn-sm do-add-fav-ep">${inEp ? 'In Episode ✓' : '+ Add to Current Episode'}</button>
+          <div class="action-row-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.title || 'Untitled')}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;align-items:center">
+          <div class="ep-add-wrap">
+            <button type="button" class="btn btn-sm do-toggle-ep-menu" data-id="lib_${esc(it.id)}">+ Ep ▾</button>
+            ${
+              menuOpen
+                ? `<div class="ep-add-menu">
+                    <button type="button" class="ep-add-opt do-add-to-target-ep" data-id="${esc(it.id)}" data-ep-id="active"><b>Add to Current: Ep ${activeEpNumber}</b></button>
+                    ${recentOpts}
+                  </div>`
+                : ''
+            }
           </div>
+          <button type="button" class="btn btn-sm lib-open-studio" data-id="${esc(it.id)}" data-bucket="${esc(r.bucket)}" data-ep-id="${esc(r.episodeId || '')}">Studio 🎛️</button>
         </div>
       </div>`;
     })
     .join('');
 
-  return `${filterBar}<div id="favoritesListWrap">${rows}</div>`;
+  const moreBtn =
+    results.length > limit
+      ? `<div style="text-align:center;margin-top:12px"><button type="button" id="libShowMoreBtn" class="btn btn-sm">Show More (${results.length - limit} remaining)</button></div>`
+      : '';
+  return rows + moreBtn;
 }
 
 export function renderGlobalLibraryView({
@@ -389,32 +518,33 @@ export function renderGlobalLibraryView({
   bucket,
   tag,
   collection,
-  savedCount,
+  limit = 60,
+  selectedIds = new Set(),
+  activeEpNumber = 1,
+  openPickerId = '',
+  recentEpisodes = [],
   declinedCount,
-  episodesHtml,
   declinedHtml,
   esc,
 }) {
   const nav = `
     <div class="list-toolbar" style="margin-bottom:14px">
       <div class="filter-pills">
-        <button type="button" class="filter-pill lib-sub-btn ${subview === 'search' ? 'active' : ''}" data-sub="search">🔍 Search Everything</button>
-        <button type="button" class="filter-pill lib-sub-btn ${subview === 'episodes' ? 'active' : ''}" data-sub="episodes">🎬 Episodes (${savedCount})</button>
-        <button type="button" class="filter-pill lib-sub-btn ${subview === 'declined' ? 'active' : ''}" data-sub="declined">🗑️ Declined (${declinedCount})</button>
+        <button type="button" class="filter-pill lib-sub-btn ${subview === 'search' ? 'active' : ''}" data-sub="search">🔍 Search Library</button>
+        <button type="button" class="filter-pill lib-sub-btn ${subview === 'declined' ? 'active' : ''}" data-sub="declined">🗑️ Declined Archive (${declinedCount})</button>
       </div>
     </div>`;
 
-  if (subview === 'episodes') return nav + episodesHtml;
   if (subview === 'declined') return nav + declinedHtml;
 
   const controls = `
     <div class="panel" style="padding:14px">
       <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center" class="lib-search-grid">
-        <input id="libQueryInput" type="search" value="${esc(query || '')}" placeholder="Search across Queue, Approved, Favorites, Declined &amp; All Saved Episodes (title, tags, comments, lines)..." />
+        <input id="libQueryInput" type="search" value="${esc(query || '')}" placeholder="Search across Queue, Episode Pack, Favorites, Declined &amp; Saved Episodes..." />
         <select id="libBucketSel" style="width:auto">
           <option value="all" ${bucket === 'all' ? 'selected' : ''}>All Locations</option>
           <option value="queue" ${bucket === 'queue' ? 'selected' : ''}>Queue</option>
-          <option value="approved" ${bucket === 'approved' ? 'selected' : ''}>Active Approved</option>
+          <option value="approved" ${bucket === 'approved' ? 'selected' : ''}>Active Episode</option>
           <option value="favorites" ${bucket === 'favorites' ? 'selected' : ''}>Favorites</option>
           <option value="episode" ${bucket === 'episode' ? 'selected' : ''}>Saved Episodes</option>
           <option value="declined" ${bucket === 'declined' ? 'selected' : ''}>Declined</option>
@@ -430,27 +560,6 @@ export function renderGlobalLibraryView({
       </div>
     </div>`;
 
-  const rowsHtml = results.length
-    ? results
-        .slice(0, 80)
-        .map(
-          (r) => `
-        <div class="action-row" data-lib-id="${esc(r.item.id)}" data-lib-bucket="${esc(r.bucket)}">
-          <div style="min-width:0">
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px">
-              <span class="pill p-${esc(r.item.platform)}">${esc(r.item.platform)}</span>
-              <span class="pill">${esc(r.location)}</span>
-              ${(r.item.tags || []).slice(0, 3).map((t) => `<span class="tag-chip active">#${esc(t)}</span>`).join('')}
-            </div>
-            <div class="action-row-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.item.title || 'Untitled')}</div>
-          </div>
-          <div style="display:flex;gap:6px;flex-shrink:0">
-            <button type="button" class="btn btn-sm lib-open-studio" data-id="${esc(r.item.id)}" data-bucket="${esc(r.bucket)}" data-ep-id="${esc(r.episodeId || '')}">Studio 🎛️</button>
-          </div>
-        </div>`
-        )
-        .join('')
-    : `<div class="empty">No matching clips found in library.</div>`;
-
-  return `${nav}${controls}<div id="libResultsList" class="action-list">${rowsHtml}</div>`;
+  const inner = renderGlobalLibraryResultsHtml({ results, limit, selectedIds, activeEpNumber, openPickerId, recentEpisodes, esc });
+  return `${nav}${controls}<div id="libResultsList" class="action-list">${inner}</div>`;
 }

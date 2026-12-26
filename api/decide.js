@@ -98,7 +98,11 @@ export default async function handler(req, res) {
     }
 
     if (action === 'restore_queue_batch') {
-      const items = Array.isArray(body.itemsSnapshot) ? body.itemsSnapshot : [];
+      const items = Array.isArray(body.itemsSnapshot)
+        ? body.itemsSnapshot
+        : Array.isArray(body.items)
+        ? body.items
+        : [];
       const existingIds = new Set(queue.map((x) => x.id));
       const mergedQueue = [...items.filter((x) => x?.id && !existingIds.has(x.id)), ...queue];
       await writeMultipleData({ candidates: mergedQueue }, `feat(undo): restore ${items.length} queued items`);

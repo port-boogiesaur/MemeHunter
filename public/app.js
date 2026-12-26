@@ -8,16 +8,18 @@ import {
   isSourceUnavailable,
   scoreCandidatePotential,
   searchGlobalLibrary,
-} from './modules/intelligence.js?v=12';
+} from './modules/intelligence.js?v=13';
 import {
   buildTagsCollectionsBarHtml,
   renderEpisodeHealthPanel,
+  renderFavoritesListInner,
   renderFavoritesView,
+  renderGlobalLibraryResultsHtml,
   renderGlobalLibraryView,
   renderHomeDashboard,
   renderRapidReviewView,
   renderSourceRecoveryHtml,
-} from './modules/workspace-views.js?v=12';
+} from './modules/workspace-views.js?v=13';
 
 const PRESETS = [
   'narrator_deadpan',
@@ -87,18 +89,33 @@ let state = {
   },
 };
 
+function loadSavedPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem('memehunter_prefs') || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+const userPrefs = loadSavedPrefs();
+function savePrefs(patch = {}) {
+  Object.assign(userPrefs, patch);
+  try {
+    localStorage.setItem('memehunter_prefs', JSON.stringify(userPrefs));
+  } catch {}
+}
+
 let activeTab = 'home';
-let librarySubview = 'search'; // 'search' | 'episodes' | 'declined'
+let librarySubview = 'search'; // 'search' | 'declined'
 let langMode = localStorage.getItem('memehunter_lang_mode') === 'ph' ? 'ph' : 'en';
 let introDismissed = false;
 let pendingSaveCheckerOrigin = 'topbar'; // 'intro' | 'topbar'
 let listFilterType = 'all'; // 'all' | 'image' | 'video'
 let listFilterPlatform = 'all';
 let listFilterQuery = '';
-let queueSortMode = 'recommended';
+let queueSortMode = userPrefs.queueSort || 'recommended';
 let focusedCardIdx = -1;
 let rapidIdx = 0;
-let activePresetId = '';
+let activePresetId = userPrefs.lastPresetId || '';
 let dismissedDupIds = new Set();
 let favQuery = '';
 let favCol = 'all';
@@ -108,6 +125,12 @@ let libTag = '';
 let libCol = '';
 let studioFocusMode = false;
 let snapshotDebounceTimer = null;
+let selectedIds = new Set();
+let openPickerId = '';
+let queueRenderLimit = 24;
+let libRenderLimit = 60;
+let syncFailedError = null;
+let lastFocusedBeforeModal = null;
 
 let syncChain = Promise.resolve();
 let pendingSyncCount = 0;
@@ -344,20 +367,57 @@ function getNextEpNumClient(track) {
   return Math.max(...saved.map((e) => Number(e.number || 0))) + 1;
 }
 
+function humanizeError(err, fallback = 'Action could not complete') {
+  const raw = String(err?.message || err || '').trim();
+  if (/READONLY_CLOUD|github_token|409/i.test(raw)) {
+    return {
+      summary: 'Changes are temporary — connect GITHUB_TOKEN on Vercel to persist edits.',
+      technical: raw,
+    };
+  }
+  if (/failed to fetch|networkerror|load failed/i.test(raw)) {
+    return {
+      summary: 'Network connection interrupted while saving. Click Retry to sync again.',
+      technical: raw,
+    };
+  }
+  if (/404|not found/i.test(raw)) {
+    return {
+      summary: 'Requested item or stream could not be found.',
+      technical: raw,
+    };
+  }
+  if (/500|internal/i.test(raw)) {
+    return {
+      summary: 'Server ran into an issue handling that source. Try Retry or open the original URL.',
+      technical: raw,
+    };
+  }
+  return { summary: raw || fallback, technical: raw };
+}
+
 function updateSyncBadge() {
   const badge = document.getElementById('storageBadge');
   if (pendingSyncCount > 0) {
     badge.textContent = `Syncing (${pendingSyncCount})...`;
     badge.className = 'badge syncing';
+    badge.title = 'Saving changes to workspace';
+  } else if (syncFailedError) {
+    badge.textContent = '⚠ Save Error · Retry';
+    badge.className = 'badge error';
+    badge.title = `${syncFailedError} — Click to check / reload state`;
   } else if (state.storageMode === 'github') {
     badge.textContent = 'Synced: GitHub Repo';
     badge.className = 'badge ok';
+    badge.title = 'Changes commit automatically to GitHub';
   } else if (state.storageMode === 'local') {
     badge.textContent = 'Local Repo Mode';
     badge.className = 'badge ok';
+    badge.title = 'Changes save directly to local data/*.json';
   } else {
     badge.textContent = 'Cloud Read-Only';
     badge.className = 'badge warn';
+    badge.title = 'Set GITHUB_TOKEN to save edits permanently';
   }
 }
 
@@ -365,8 +425,18 @@ function enqueueSync(fn, onErrorMsg) {
   pendingSyncCount++;
   updateSyncBadge();
   syncChain = syncChain
-    .then(() => fn())
-    .catch((err) => showToast(`${onErrorMsg || 'Sync failed'}: ${err.message}`))
+    .then(async () => {
+      await fn();
+      syncFailedError = null;
+    })
+    .catch((err) => {
+      const nice = humanizeError(err, onErrorMsg || 'Sync failed');
+      syncFailedError = nice.technical || nice.summary;
+      showToast(`${onErrorMsg || 'Could not save'}: ${nice.summary}`, {
+        onUndo: () => loadState(true),
+        undoLabel: 'Reload',
+      });
+    })
     .finally(() => {
       pendingSyncCount = Math.max(0, pendingSyncCount - 1);
       updateSyncBadge();
@@ -390,13 +460,14 @@ function updateEpisodeHud() {
   saveBadge.className = `ep-save-state ${isSaved ? 'saved' : 'unsaved'}`;
 
   document.getElementById('epStatsLabel').textContent = `${approved.length} clip${approved.length === 1 ? '' : 's'} · ${totalSplices} splice${totalSplices === 1 ? '' : 's'}`;
-  document.getElementById('tabEpisodes').textContent = `Episodes (${(track.savedEpisodes || []).length})`;
+  document.getElementById('tabEpisodes').textContent = `🎬 Episodes (${(track.savedEpisodes || []).length})`;
 }
 
 function updateTabCounts() {
+  const modeFavsCount = (state.workspace?.favorites || []).filter((f) => (f.langMode || 'en') === langMode).length;
   document.getElementById('tabQueue').textContent = `🔎 Queue (${modeQueue().length})`;
-  document.getElementById('tabApproved').textContent = `📦 Approved (${modeApproved().length})`;
-  document.getElementById('tabFavorites').textContent = `⭐ Favorites (${(state.workspace?.favorites || []).length})`;
+  document.getElementById('tabApproved').textContent = `📦 Episode (${modeApproved().length})`;
+  document.getElementById('tabFavorites').textContent = `⭐ Favorites (${modeFavsCount})`;
   document.getElementById('tabDeclined').textContent = `Declined (${modeDeclined().length})`;
   updateEpisodeHud();
 }
@@ -410,7 +481,7 @@ function renderPresetBar() {
       (p) => `
       <span class="preset-pill ${activePresetId === p.id ? 'active' : ''}" data-preset-id="${esc(p.id)}">
         <span class="run-preset-btn">${esc(p.name)}</span>
-        ${!p.builtin ? `<span class="preset-edit-x rename-preset-btn" title="Rename">✎</span><span class="preset-edit-x del-preset-btn" title="Delete">×</span>` : ''}
+        ${!p.builtin ? `<span class="preset-edit-x preset-rename" title="Rename preset" aria-label="Rename preset">✎</span><span class="preset-edit-x preset-del" title="Delete preset" aria-label="Delete preset">×</span>` : ''}
       </span>`
     )
     .join('');
@@ -1044,11 +1115,17 @@ function createBlankLinkDraft(url = '') {
 }
 
 function openItemInStudio(item, sourceKind = 'queue') {
+  const defaultAsp =
+    item.formatTarget === '9:16'
+      ? '9:16'
+      : item.formatTarget === '16:9'
+      ? '16:9'
+      : userPrefs.lastAspect || 'orig';
   studioDraft = {
     item: normalizeItemForStudio(item),
     sourceKind,
     originalId: item.id || null,
-    aspectPreview: item.formatTarget === '9:16' ? '9:16' : item.formatTarget === '16:9' ? '16:9' : 'orig',
+    aspectPreview: defaultAsp,
     cropZone: 'full',
     activeSpliceIdx: 0,
     subtab: 'clip',
@@ -1651,8 +1728,12 @@ function renderStudioTab() {
             ${
               it.mediaType === 'video'
                 ? `<div class="cropper-panel" id="stCropBoxPanel">
-                    <div class="section-head" style="margin-bottom:2px">
+                    <div class="section-head" style="margin-bottom:4px;flex-wrap:wrap;gap:6px">
                       <span>🖼️ Crop Active Splice <b id="stCropSpliceNum">#${studioDraft.activeSpliceIdx + 1}</b> (Remove Watermarks / Edges)</span>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap">
+                        ${userPrefs.lastCrop ? `<button type="button" id="stReuseLastCropBtn" class="btn btn-sm" title="Reuse your last crop trim">↺ Reuse Last Crop</button>` : ''}
+                        ${(it.splices || []).length > 1 ? `<button type="button" id="stApplyCropAllBtn" class="btn btn-sm">Apply to All ${(it.splices || []).length} Splices</button>` : ''}
+                      </div>
                     </div>
                     <div class="crop-presets">
                       <button type="button" class="btn btn-sm st-crop-preset" data-top="0" data-bottom="0" data-left="0" data-right="0">Full (0%)</button>
@@ -2080,6 +2161,9 @@ function renderMemeCard(item, tabKind, extraCtx = {}) {
       <div>
         ${dupHtml}
         <div class="meta">
+          <label class="card-select-wrap" title="Select for batch action">
+            <input type="checkbox" class="card-select-chk" data-id="${esc(item.id)}" ${selectedIds.has(item.id) ? 'checked' : ''} />
+          </label>
           ${prioHtml}
           <span class="pill ${item.mediaType === 'video' ? 'video' : ''}">${esc((item.mediaType || 'video').toUpperCase())}</span>
           <span class="pill p-${esc(item.platform)}">${esc(item.platform)} · ${esc(item.subsource || '')}</span>
@@ -2163,7 +2247,14 @@ function renderEpisodesTab() {
     </div>`;
 
   if (!saved.length) {
-    return `${headerPanel}<div class="empty">No saved ${langMode === 'ph' ? 'Pinoy' : 'EN'} episodes yet. Approve clips and click <b>Save Episode 💾</b> to compile Episode 1!</div>`;
+    return `${headerPanel}<div class="empty">
+      <b>No Saved ${langMode === 'ph' ? 'Pinoy' : 'EN'} Episodes Yet</b><br/>
+      <span style="color:var(--muted)">Approve clips into your current Episode Pack and click <b>Save Episode 💾</b> to lock Episode 1 into this archive.</span>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <button type="button" id="epEmptyGoApprovedBtn" class="btn btn-primary btn-sm">📦 View Current Episode</button>
+        <button type="button" id="epEmptyGoHuntBtn" class="btn btn-sm">🔎 Hunt Clips →</button>
+      </div>
+    </div>`;
   }
 
   const cards = saved
@@ -2310,9 +2401,15 @@ function buildCardsListHtml(items, tabKind) {
   const favIds = new Set((state.workspace?.favorites || []).map((f) => f.id));
   const filtered = getFilteredListItems(tabKind === 'queue' ? getSortedQueueItems(items, corpus) : items);
   if (!filtered.length) {
-    return `<div class="empty"><b>No items match the current filter.</b><br/>Reset the type/platform pills or search text above.</div>`;
+    return `<div class="empty"><b>No items match the current filter.</b><br/><span style="color:var(--muted)">Reset the type/platform pills or search text above.</span><div style="margin-top:10px"><button type="button" id="resetCardFiltersBtn" class="btn btn-sm">Reset Filters</button></div></div>`;
   }
-  return filtered.map((it) => renderMemeCard(it, tabKind, { corpus, favIds })).join('');
+  const visible = filtered.slice(0, queueRenderLimit);
+  const cardsHtml = visible.map((it) => renderMemeCard(it, tabKind, { corpus, favIds })).join('');
+  const moreHtml =
+    filtered.length > queueRenderLimit
+      ? `<div style="text-align:center;margin:14px 0"><button type="button" id="cardsShowMoreBtn" class="btn btn-sm">Show More (${filtered.length - queueRenderLimit} remaining)</button></div>`
+      : '';
+  return cardsHtml + moreHtml;
 }
 
 function buildApprovedMarkdownBrief(items) {
@@ -2352,11 +2449,36 @@ function buildApprovedMarkdownBrief(items) {
   return `${header}\n${body}`;
 }
 
+function renderBatchBar() {
+  const bar = document.getElementById('batchBar');
+  if (!bar) return;
+  const ids = [...selectedIds];
+  if (!ids.length || ['home', 'studio', 'review', 'episodes', 'humors'].includes(activeTab)) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  const isQueue = activeTab === 'queue';
+  const isApproved = activeTab === 'approved';
+  bar.classList.remove('hidden');
+  bar.innerHTML = `
+    <span style="font-size:0.8rem;font-weight:700">${ids.length} selected</span>
+    ${isQueue ? `<button type="button" id="batchApproveBtn" class="btn btn-approve btn-sm">✓ Approve (${ids.length})</button>` : ''}
+    ${isQueue ? `<button type="button" id="batchDeclineBtn" class="btn btn-decline btn-sm">✕ Decline</button>` : ''}
+    ${!isApproved ? `<button type="button" id="batchEpBtn" class="btn btn-approve btn-sm">+ Add to Ep ${currentTrack().activeEpisode?.number || 1}</button>` : ''}
+    <button type="button" id="batchFavBtn" class="btn btn-star btn-sm">☆ Star All</button>
+    <button type="button" id="batchTagBtn" class="btn btn-sm"># Tag</button>
+    <button type="button" id="batchClearBtn" class="btn btn-sm">Clear</button>
+  `;
+}
+
 function render() {
   document.body.classList.toggle('studio-focus', activeTab === 'studio' && studioFocusMode);
-  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
+  const navTab = activeTab === 'review' ? 'queue' : activeTab;
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
   const hero = document.getElementById('heroConsole');
-  hero.classList.toggle('hidden', !['home', 'queue'].includes(activeTab));
+  hero.classList.toggle('hidden', activeTab !== 'queue');
+  renderBatchBar();
 
   const el = document.getElementById('content');
   if (activeTab === 'home') {
@@ -2408,22 +2530,32 @@ function render() {
     return;
   }
   if (activeTab === 'favorites') {
+    const track = currentTrack();
     const favorites = (state.workspace?.favorites || []).filter((f) => (f.langMode || 'en') === langMode);
     el.innerHTML = renderFavoritesView({
       favorites,
       approvedIds: new Set(modeApproved().map((x) => x.id)),
       query: favQuery,
       colFilter: favCol,
+      selectedIds,
+      recentEpisodes: [...(track.savedEpisodes || [])].sort((a, b) => b.number - a.number),
+      activeEpNumber: track.activeEpisode?.number || getNextEpNumClient(track),
+      openPickerId,
       esc,
       renderPlayerHtml,
     });
     return;
   }
   if (activeTab === 'library') {
+    const track = currentTrack();
     const declinedItems = modeDeclined();
     const declinedHtml = declinedItems.length
       ? `<div id="cardsListWrap">${buildCardsListHtml(declinedItems, 'declined')}</div>`
-      : `<div class="empty">No declined ${langMode === 'ph' ? 'Pinoy videos' : 'EN memes'} yet.</div>`;
+      : `<div class="empty">
+          <b>Declined Archive Is Empty</b><br/>
+          <span style="color:var(--muted)">Clips you decline during Review land here safely so you can recover or permanently clear them later.</span>
+          <div style="margin-top:12px"><button type="button" id="decEmptyHuntBtn" class="btn btn-sm">🔎 Back to Queue</button></div>
+        </div>`;
     const results =
       librarySubview === 'search'
         ? searchGlobalLibrary(libQuery, { bucket: libBucket, collection: libCol, tag: libTag }, state)
@@ -2435,9 +2567,12 @@ function render() {
       bucket: libBucket,
       tag: libTag,
       collection: libCol,
-      savedCount: (currentTrack().savedEpisodes || []).length,
+      limit: libRenderLimit,
+      selectedIds,
+      activeEpNumber: track.activeEpisode?.number || getNextEpNumClient(track),
+      openPickerId,
+      recentEpisodes: [...(track.savedEpisodes || [])].sort((a, b) => b.number - a.number),
       declinedCount: declinedItems.length,
-      episodesHtml: renderEpisodesTab(),
       declinedHtml,
       esc,
     });
@@ -2491,13 +2626,11 @@ function render() {
   }
 
   if (!items.length) {
-    const emptyMsg =
+    const emptyHtml =
       activeTab === 'queue'
-        ? `<b>${isPh ? 'Pinoy Vid' : 'EN Meme'} queue is empty.</b><br/>Click <b>${isPh ? 'Hunt Pinoy Vids' : 'Hunt Memes'}</b> or drop a link above.`
-        : activeTab === 'approved'
-        ? `No approved ${isPh ? 'Pinoy videos' : 'EN memes'} in this episode yet. Approve from Review Queue, Favorites, or open 🎛️ Studio.`
-        : `No declined ${isPh ? 'Pinoy videos' : 'EN memes'} yet.`;
-    el.innerHTML = topBar + `<div class="empty">${emptyMsg}</div>`;
+        ? `<b>${isPh ? 'Pinoy Vid' : 'EN Meme'} Queue Is Empty</b><br/><span style="color:var(--muted)">Pick a quick preset above, type keywords to hunt, or drop a social URL directly.</span><div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button type="button" id="emptyQueueHuntBtn" class="btn btn-primary btn-sm">🔎 Hunt ${isPh ? 'Pinoy Vids' : 'Memes'}</button><button type="button" id="emptyQueueFavBtn" class="btn btn-sm">⭐ Browse Favorites</button></div>`
+        : `<b>This Episode Has No Clips Yet</b><br/><span style="color:var(--muted)">Approve candidates from Queue or pick saved keepers from Favorites to build your Episode.</span><div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button type="button" id="emptyEpQueueBtn" class="btn btn-primary btn-sm">⚡ Review Queue (${modeQueue().length})</button><button type="button" id="emptyEpFavBtn" class="btn btn-sm">⭐ Add from Favorites</button><button type="button" id="emptyEpStudioBtn" class="btn btn-sm">🎛️ Open Studio</button></div>`;
+    el.innerHTML = topBar + `<div class="empty">${emptyHtml}</div>`;
     return;
   }
 
@@ -2522,7 +2655,7 @@ function render() {
     </div>
     ${
       activeTab === 'queue'
-        ? `<div class="kbd-hints"><span>Shortcuts:</span><span class="kbd-key">J</span>/<span class="kbd-key">K</span> Next/Prev <span class="kbd-key">A</span> Approve <span class="kbd-key">D</span> Decline <span class="kbd-key">S</span> Open Studio <span class="kbd-key">Ctrl+K</span> Commands</div>`
+        ? `<div class="kbd-hints"><span>Shortcuts:</span><span class="kbd-key">J</span>/<span class="kbd-key">K</span> Next/Prev <span class="kbd-key">A</span> Approve <span class="kbd-key">D</span> Decline <span class="kbd-key">F</span> Favorite <span class="kbd-key">S</span> Studio <span class="kbd-key">?</span> Help</div>`
         : ''
     }`;
 
@@ -2532,15 +2665,18 @@ function render() {
 
 function switchTab(tabName) {
   let target = tabName;
-  if (tabName === 'episodes') {
-    librarySubview = 'episodes';
-    target = 'library';
-  } else if (tabName === 'declined') {
+  if (tabName === 'declined') {
     librarySubview = 'declined';
     target = 'library';
+  } else if (tabName === 'library' && librarySubview !== 'search' && librarySubview !== 'declined') {
+    librarySubview = 'search';
   }
+  openPickerId = '';
+  selectedIds.clear();
+  queueRenderLimit = 24;
   activeTab = target;
-  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === target));
+  const navTab = target === 'review' ? 'queue' : target;
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
   render();
 }
 
@@ -2636,6 +2772,7 @@ async function inspectUrlIntoStudioDraft(url, { forceTitleUpdate = false } = {})
   const isSameSource = !forceTitleUpdate && (prevSource === normalized);
   studioDraft.inspecting = true;
   render();
+  setStatus('1/2 Inspecting source URL & metadata...');
   try {
     const res = await fetch('/api/add-link', {
       method: 'POST',
@@ -2645,6 +2782,7 @@ async function inspectUrlIntoStudioDraft(url, { forceTitleUpdate = false } = {})
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Inspect failed');
 
+    setStatus('2/2 Preparing playable preview...');
     const prevTitle = (studioDraft.item.title || '').trim();
     const isGenericPrevTitle = !prevTitle || /^pasted\s+(youtube|tiktok|instagram|facebook|x|reddit|video|link)/i.test(prevTitle);
 
@@ -2662,23 +2800,30 @@ async function inspectUrlIntoStudioDraft(url, { forceTitleUpdate = false } = {})
       resolvedMediaUrl: undefined,
       thumbUrl: '',
       videoProvider: undefined,
+      lastError: undefined,
     };
 
-    const resolvedPlayable = data.meta.resolvedMediaUrl || data.canonicalUrl || normalized;
+    const resolvedPlayable = data.meta?.resolvedMediaUrl || data.canonicalUrl || normalized;
     studioDraft.item = normalizeItemForStudio({
       ...cleanedBase,
       ...data.meta,
       mediaUrl: resolvedPlayable,
       sourceUrl: data.canonicalUrl || normalized,
-      title: forceTitleUpdate || !isSameSource || isGenericPrevTitle ? data.detectedTitle || `Pasted ${data.meta.platform} find` : prevTitle,
+      title: forceTitleUpdate || !isSameSource || isGenericPrevTitle ? data.detectedTitle || `Pasted ${data.meta?.platform || 'link'} find` : prevTitle,
     });
     studioDraft.inspecting = false;
+    setStatus('Studio preview loaded.');
     render();
     showToast('Studio loaded preview ✓');
   } catch (err) {
-    if (studioDraft) studioDraft.inspecting = false;
+    const nice = humanizeError(err, 'Could not inspect link');
+    if (studioDraft) {
+      studioDraft.inspecting = false;
+      studioDraft.item.lastError = nice.technical;
+    }
+    setStatus(nice.summary);
     render();
-    showToast(`Preview error: ${err.message}`);
+    showToast(nice.summary);
   }
 }
 
@@ -2687,10 +2832,13 @@ document.getElementById('huntBtn').addEventListener('click', async () => {
   btn.disabled = true;
   document.getElementById('huntBtnLabel').textContent = 'Hunting...';
   const phLang = document.getElementById('phLangSelect').value;
+  const mediaModeVal = langMode === 'ph' ? 'videos_only' : document.getElementById('mediaModeSelect').value;
+  const platList = selectedPlatforms();
+  savePrefs({ platforms: platList, mediaMode: mediaModeVal });
   setStatus(
     langMode === 'ph'
-      ? `Searching raw ${phLang === 'mix' ? 'Tagalog & Bisaya' : phLang} videos (zero podcasts, zero EN)...`
-      : 'Searching non-political EN memes...'
+      ? `Scanning raw ${phLang === 'mix' ? 'Tagalog & Bisaya' : phLang} sources across ${platList.length} platforms...`
+      : `Scanning non-political EN memes across ${platList.length} platforms...`
   );
   try {
     const res = await fetch('/api/hunt', {
@@ -2702,8 +2850,8 @@ document.getElementById('huntBtn').addEventListener('click', async () => {
         phLang,
         humorId: document.getElementById('humorSelect').value || null,
         era: document.getElementById('eraSelect').value,
-        mediaMode: langMode === 'ph' ? 'videos_only' : document.getElementById('mediaModeSelect').value,
-        platforms: selectedPlatforms(),
+        mediaMode: mediaModeVal,
+        platforms: platList,
         limit: 16,
       }),
     });
@@ -2725,8 +2873,9 @@ document.getElementById('huntBtn').addEventListener('click', async () => {
     showToast(summary);
     recordLocalActivity(`Hunted ${data.addedCount || 0} candidates (${langMode.toUpperCase()})`);
   } catch (err) {
-    setStatus(`Error: ${err.message}`);
-    showToast(`Hunt error: ${err.message}`);
+    const nice = humanizeError(err, 'Hunt could not finish');
+    setStatus(nice.summary);
+    showToast(nice.summary);
   } finally {
     btn.disabled = false;
     document.getElementById('huntBtnLabel').textContent = langMode === 'ph' ? 'Hunt Pinoy Vids' : 'Hunt Memes';
@@ -2856,6 +3005,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
       syncStudioDraftFromDom();
       const asp = e.target.dataset.aspect;
       studioDraft.aspectPreview = asp;
+      savePrefs({ lastAspect: asp });
       document.querySelectorAll('#studioShell .st-aspect').forEach((b) => b.classList.toggle('active', b.dataset.aspect === asp));
       const frame = document.getElementById('studioPlayerFrame');
       if (frame) {
@@ -3370,7 +3520,115 @@ document.getElementById('content').addEventListener('click', async (e) => {
     return;
   }
 
-  // -------- DASHBOARD, RAPID REVIEW, LIBRARY, DUPLICATES & SOURCE RECOVERY --------
+  // -------- DASHBOARD, QUICK ACTIONS, EMPTY CTAs, BATCH & SOURCE RECOVERY --------
+  if (e.target.id === 'homeQuickHuntBtn') {
+    const val = document.getElementById('homeQuickInput')?.value.trim() || '';
+    if (val && /^https?:\/\//i.test(val)) {
+      document.getElementById('quickUrlInput').value = val;
+      document.getElementById('quickOpenStudioBtn')?.click();
+      return;
+    }
+    if (val) document.getElementById('queryInput').value = val;
+    switchTab('queue');
+    if (val) document.getElementById('huntBtn')?.click();
+    else document.getElementById('queryInput')?.focus();
+    return;
+  }
+  if (e.target.id === 'homeQuickLinkBtn') {
+    const val = normalizePastedUrl(document.getElementById('homeQuickInput')?.value || '');
+    if (val) {
+      document.getElementById('quickUrlInput').value = val;
+      document.getElementById('quickOpenStudioBtn')?.click();
+    } else {
+      switchTab('studio');
+    }
+    return;
+  }
+
+  if (e.target.id === 'rrEmptyHuntBtn' || e.target.id === 'favEmptyHuntBtn' || e.target.id === 'epEmptyGoHuntBtn' || e.target.id === 'decEmptyHuntBtn' || e.target.id === 'emptyQueueHuntBtn' || e.target.id === 'emptyEpQueueBtn') {
+    switchTab('queue');
+    document.getElementById('queryInput')?.focus();
+    return;
+  }
+  if (e.target.id === 'rrEmptyApprovedBtn' || e.target.id === 'epEmptyGoApprovedBtn') {
+    switchTab('approved');
+    return;
+  }
+  if (e.target.id === 'emptyQueueFavBtn' || e.target.id === 'emptyEpFavBtn') {
+    switchTab('favorites');
+    return;
+  }
+  if (e.target.id === 'emptyEpStudioBtn') {
+    switchTab('studio');
+    return;
+  }
+  if (e.target.id === 'resetCardFiltersBtn') {
+    listFilterType = 'all';
+    listFilterPlatform = 'all';
+    listFilterQuery = '';
+    render();
+    return;
+  }
+  if (e.target.id === 'cardsShowMoreBtn') {
+    queueRenderLimit += 24;
+    render();
+    return;
+  }
+  if (e.target.id === 'libShowMoreBtn') {
+    libRenderLimit += 60;
+    const corpus = buildLibraryCorpus(state, langMode);
+    const results = searchGlobalLibrary(libQuery, { bucket: libBucket, collection: libCol, tag: libTag }, state);
+    const box = document.getElementById('libResultsList');
+    const track = currentTrack();
+    if (box) {
+      box.innerHTML = renderGlobalLibraryResultsHtml({
+        results,
+        limit: libRenderLimit,
+        selectedIds,
+        activeEpNumber: track.activeEpisode?.number || getNextEpNumClient(track),
+        openPickerId,
+        recentEpisodes: [...(track.savedEpisodes || [])].sort((a, b) => b.number - a.number),
+        esc,
+      });
+    }
+    return;
+  }
+
+  // Quick Add-to-Episode dropdown toggle & selection
+  if (e.target.classList.contains('do-toggle-ep-menu')) {
+    const pid = e.target.dataset.id || '';
+    openPickerId = openPickerId === pid ? '' : pid;
+    render();
+    return;
+  }
+  if (e.target.classList.contains('do-add-to-target-ep')) {
+    const clipId = e.target.dataset.id;
+    const targetEpId = e.target.dataset.epId || 'active';
+    openPickerId = '';
+    const allPools = [...(state.workspace?.favorites || []), ...state.queue, ...modeApproved(), ...(state.declined || [])];
+    let clip = allPools.find((x) => x.id === clipId);
+    if (!clip) {
+      for (const ep of currentTrack().savedEpisodes || []) {
+        clip = (ep.items || []).find((x) => x.id === clipId);
+        if (clip) break;
+      }
+    }
+    if (!clip) return;
+    try {
+      const data = await callEpisodesApi({ action: 'add_item_to_episode', episodeId: targetEpId, item: clip });
+      if (targetEpId === 'active' || targetEpId === currentTrack().activeEpisode?.id) {
+        state.queue = state.queue.filter((x) => x.id !== clipId);
+      }
+      updateTabCounts();
+      render();
+      recordLocalActivity(`Added "${clip.title || clipId}" to ${data.targetName || 'Episode'}`);
+      showToast(`Added to ${data.targetName || 'Episode'} ✓`);
+    } catch (err) {
+      showToast(humanizeError(err, 'Could not add clip to episode').summary);
+    }
+    return;
+  }
+
   if (e.target.id === 'dashQuickHunt' || e.target.id === 'dashGoHuntBtn') {
     switchTab('queue');
     document.getElementById('queryInput')?.focus();
@@ -3527,7 +3785,7 @@ document.getElementById('content').addEventListener('click', async (e) => {
     if (!url) return;
     const btn = e.target;
     btn.disabled = true;
-    btn.textContent = 'Trying resolver...';
+    btn.textContent = 'Resolving source...';
     try {
       const res = await fetch('/api/add-link', {
         method: 'POST',
@@ -3538,11 +3796,14 @@ document.getElementById('content').addEventListener('click', async (e) => {
       if (!res.ok) throw new Error(data.error || 'Resolver unavailable');
       const cardEl = e.target.closest('[data-id]');
       const tid = cardEl?.dataset?.id || studioDraft?.originalId;
+      const m = data.meta || data;
       const patch = {
-        mediaUrl: data.mediaUrl || data.embedUrl || url,
-        videoProvider: data.videoProvider || 'direct_mp4',
-        embedUrl: data.embedUrl || null,
-        durationSec: data.durationSec || undefined,
+        mediaUrl: m.resolvedMediaUrl || data.canonicalUrl || url,
+        videoProvider: m.videoProvider || 'direct_mp4',
+        embedUrl: m.embedUrl || null,
+        durationSec: m.durationSec || undefined,
+        thumbUrl: m.thumbUrl || '',
+        lastError: undefined,
       };
       if (studioDraft && (!tid || studioDraft.originalId === tid || studioDraft.item.sourceUrl === url)) {
         Object.assign(studioDraft.item, patch);
@@ -3552,9 +3813,10 @@ document.getElementById('content').addEventListener('click', async (e) => {
       render();
       showToast('Re-resolved source media ✓');
     } catch (err) {
-      showToast(`Source still unavailable: ${err.message}`);
+      const nice = humanizeError(err, 'Source still unavailable');
+      showToast(nice.summary);
       btn.disabled = false;
-      btn.textContent = '↻ Retry';
+      btn.textContent = '↻ Retry Resolve';
     }
     return;
   }
@@ -4202,6 +4464,30 @@ document.getElementById('content').addEventListener('click', (e) => {
     updateStudioCropUi();
     return;
   }
+  if (e.target.id === 'stApplyCropAllBtn') {
+    const srcCrop = normalizeCropObj(studioDraft.item.splices?.[studioDraft.activeSpliceIdx]?.crop);
+    for (const sp of studioDraft.item.splices || []) sp.crop = { ...srcCrop };
+    savePrefs({ lastCrop: srcCrop });
+    studioDraft.dirty = true;
+    updateStudioCropUi();
+    const pills = document.getElementById('studioTimelinePills');
+    if (pills) pills.innerHTML = buildStudioTimelinePillsHtml(studioDraft.item);
+    document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+    showToast(`Applied crop to all ${(studioDraft.item.splices || []).length} splices ✓`);
+    return;
+  }
+  if (e.target.id === 'stReuseLastCropBtn' && userPrefs.lastCrop) {
+    const sp = studioDraft.item.splices?.[studioDraft.activeSpliceIdx];
+    if (!sp) return;
+    sp.crop = normalizeCropObj(userPrefs.lastCrop);
+    studioDraft.dirty = true;
+    updateStudioCropUi();
+    const pills = document.getElementById('studioTimelinePills');
+    if (pills) pills.innerHTML = buildStudioTimelinePillsHtml(studioDraft.item);
+    document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+    showToast(`Applied saved crop to Splice #${studioDraft.activeSpliceIdx + 1} ✓`);
+    return;
+  }
   if (e.target.classList.contains('st-crop-preset')) {
     const sp = studioDraft.item.splices?.[studioDraft.activeSpliceIdx];
     if (!sp) return;
@@ -4211,6 +4497,7 @@ document.getElementById('content').addEventListener('click', (e) => {
       left: Number(e.target.dataset.left || 0),
       right: Number(e.target.dataset.right || 0),
     };
+    savePrefs({ lastCrop: sp.crop });
     studioDraft.dirty = true;
     updateStudioCropUi();
     const pills = document.getElementById('studioTimelinePills');
@@ -4803,13 +5090,14 @@ function getCommandPaletteActions() {
     { id: 'focus', icon: '⛶', title: 'Toggle Studio Focus Mode', hint: 'Hide secondary navigation during editing', kbd: '', run: () => { studioFocusMode = !studioFocusMode; switchTab('studio'); } },
     { id: 'favs', icon: '⭐', title: 'Open Starred Favorites', hint: 'Browse saved clips not yet in an episode', kbd: '', run: () => switchTab('favorites') },
     { id: 'lib', icon: '🔍', title: 'Search Entire Library', hint: 'Search across Queue, Episodes, Favorites & Declined', kbd: '', run: () => { librarySubview = 'search'; switchTab('library'); setTimeout(() => document.getElementById('libQueryInput')?.focus(), 50); } },
-    { id: 'episodes', icon: '🎬', title: 'Open Saved Episodes Archive', hint: 'Load, rename, or export saved episodes', kbd: '', run: () => { librarySubview = 'episodes'; switchTab('library'); } },
+    { id: 'episodes', icon: '🎬', title: 'Open Saved Episodes Archive', hint: 'Load, rename, or export saved episodes', kbd: '', run: () => switchTab('episodes') },
     { id: 'declined', icon: '🗑️', title: 'Open Declined Archive', hint: 'Recover or delete declined items', kbd: '', run: () => { librarySubview = 'declined'; switchTab('library'); } },
     { id: 'brain', icon: '🧠', title: 'Open Humor Brain', hint: 'View humor profiles & teach Antigravity', kbd: '', run: () => switchTab('humors') },
     { id: 'export', icon: '✓', title: 'Run Pre-Export Check & Download JSON', hint: 'Validate formats, crops, watermarks & TTS', kbd: '', run: () => { switchTab('approved'); openPreExportModal(); } },
-    { id: 'brief', icon: '📋', title: 'Copy Markdown Edit Brief', hint: 'Copy formatted instructions for editor', kbd: '', run: () => document.getElementById('copyBriefBtn')?.click() || showToast('Open Approved pack first') },
+    { id: 'brief', icon: '📋', title: 'Copy Markdown Edit Brief', hint: 'Copy formatted instructions for editor', kbd: '', run: () => document.getElementById('copyBriefBtn')?.click() || showToast('Open Episode Pack first') },
     { id: 'templates', icon: '📐', title: 'Open Episode Structure Templates', hint: 'Apply Hook -> Setup -> Punchline slots', kbd: '', run: () => openTemplateModal() },
     { id: 'snapshots', icon: '🕒', title: 'Open Episode Version Snapshots', hint: 'View checkpoints or restore older version', kbd: '', run: () => openVersionHistoryModal() },
+    { id: 'help', icon: '❓', title: 'Keyboard Shortcuts & Quick Help', hint: 'View hotkeys, workflow guide & tab roles', kbd: '?', run: () => openHelpModal() },
     { id: 'toggle-mode', icon: '🌐', title: `Switch Mode to ${langMode === 'ph' ? '🇺🇸 EN Brainrot' : '🇵🇭 Pinoy Raw Vids'}`, hint: 'Preserve separate episode tracks', kbd: '', run: () => document.getElementById(langMode === 'ph' ? 'modeEnBtn' : 'modePhBtn')?.click() },
   ];
 
@@ -4842,22 +5130,32 @@ function renderCommandPaletteList() {
   listEl.innerHTML = cmdFilteredActions
     .map(
       (a, idx) => `
-      <div class="cmd-item ${idx === cmdActiveIdx ? 'active' : ''}" data-cmd-idx="${idx}">
+      <div class="cmd-item ${idx === cmdActiveIdx ? 'active' : ''}" data-cmd-idx="${idx}" role="option" aria-selected="${idx === cmdActiveIdx}">
         <span style="font-size:1rem">${a.icon}</span>
         <div>
           <div style="font-weight:700;font-size:0.86rem">${esc(a.title)}</div>
-          <div style="font-size:0.74rem;color:var(--muted)">${esc(a.hint)}</div>
+          <div class="cmd-item-sub">${esc(a.hint)}</div>
         </div>
         ${a.kbd ? `<span class="cmd-kbd">${esc(a.kbd)}</span>` : '<span></span>'}
       </div>`
     )
     .join('');
+  listEl.querySelector('.cmd-item.active')?.scrollIntoView({ block: 'nearest' });
+}
+
+function openHelpModal() {
+  const m = document.getElementById('helpModal');
+  if (!m) return;
+  lastFocusedBeforeModal = document.activeElement;
+  m.classList.remove('hidden');
+  document.getElementById('helpCloseBtn')?.focus();
 }
 
 function openCommandPalette() {
   const modal = document.getElementById('cmdPaletteModal');
   const input = document.getElementById('cmdPaletteInput');
   if (!modal || !input) return;
+  lastFocusedBeforeModal = document.activeElement;
   modal.classList.remove('hidden');
   input.value = '';
   cmdActiveIdx = 0;
@@ -4867,12 +5165,14 @@ function openCommandPalette() {
 
 function closeCommandPalette() {
   document.getElementById('cmdPaletteModal')?.classList.add('hidden');
+  if (lastFocusedBeforeModal?.focus) lastFocusedBeforeModal.focus();
 }
 
 function applyAndRunPreset(presetId) {
   const preset = (state.workspace?.presets || []).find((p) => p.id === presetId);
   if (!preset) return;
   activePresetId = presetId;
+  savePrefs({ lastPresetId: presetId });
   const qEl = document.getElementById('queryInput');
   const hEl = document.getElementById('humorSelect');
   const eEl = document.getElementById('eraSelect');
@@ -5076,6 +5376,10 @@ function applyAndRunPreset(presetId) {
       e.preventDefault();
       document.getElementById('stInspectBtn')?.click();
     }
+    if (e.target.id === 'homeQuickInput' && e.key === 'Enter') {
+      e.preventDefault();
+      document.getElementById('homeQuickHuntBtn')?.click();
+    }
     if (e.target.classList.contains('custom-tag-input') && e.key === 'Enter') {
       e.preventDefault();
       const host = e.target.closest('[data-id]');
@@ -5089,15 +5393,25 @@ function applyAndRunPreset(presetId) {
   });
 
   document.getElementById('content').addEventListener('change', (e) => {
+    if (e.target.classList.contains('card-select-chk')) {
+      const cid = e.target.dataset.id;
+      if (cid) {
+        if (e.target.checked) selectedIds.add(cid);
+        else selectedIds.delete(cid);
+        renderBatchBar();
+      }
+      return;
+    }
     if (e.target.id === 'queueSortSelect' || e.target.id === 'rrSortSelect') {
       queueSortMode = e.target.value || 'recommended';
+      savePrefs({ queueSort: queueSortMode });
       rapidIdx = 0;
       render();
       return;
     }
-    if (e.target.id === 'libBucketSel') { libBucket = e.target.value; render(); return; }
-    if (e.target.id === 'libColSel') { libCol = e.target.value; render(); return; }
-    if (e.target.id === 'libTagSel') { libTag = e.target.value; render(); return; }
+    if (e.target.id === 'libBucketSel') { libBucket = e.target.value; libRenderLimit = 60; render(); return; }
+    if (e.target.id === 'libColSel') { libCol = e.target.value; libRenderLimit = 60; render(); return; }
+    if (e.target.id === 'libTagSel') { libTag = e.target.value; libRenderLimit = 60; render(); return; }
   });
 
   document.getElementById('content').addEventListener('input', (e) => {
@@ -5111,16 +5425,198 @@ function applyAndRunPreset(presetId) {
     }
     if (e.target.id === 'favSearchInput') {
       favQuery = e.target.value;
-      render();
-      const el = document.getElementById('favSearchInput');
-      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      const wrap = document.getElementById('favoritesListWrap');
+      if (!wrap) { render(); return; }
+      const track = currentTrack();
+      const favorites = (state.workspace?.favorites || []).filter((f) => (f.langMode || 'en') === langMode);
+      wrap.innerHTML = renderFavoritesListInner({
+        favorites,
+        approvedIds: new Set(modeApproved().map((x) => x.id)),
+        query: favQuery,
+        colFilter: favCol,
+        selectedIds,
+        recentEpisodes: [...(track.savedEpisodes || [])].sort((a, b) => b.number - a.number),
+        activeEpNumber: track.activeEpisode?.number || getNextEpNumClient(track),
+        openPickerId,
+        esc,
+        renderPlayerHtml,
+      });
       return;
     }
     if (e.target.id === 'libQueryInput') {
       libQuery = e.target.value;
+      libRenderLimit = 60;
+      const box = document.getElementById('libResultsList');
+      if (!box) { render(); return; }
+      const track = currentTrack();
+      const results = searchGlobalLibrary(libQuery, { bucket: libBucket, collection: libCol, tag: libTag }, state);
+      box.innerHTML = renderGlobalLibraryResultsHtml({
+        results,
+        limit: libRenderLimit,
+        selectedIds,
+        activeEpNumber: track.activeEpisode?.number || getNextEpNumClient(track),
+        openPickerId,
+        recentEpisodes: [...(track.savedEpisodes || [])].sort((a, b) => b.number - a.number),
+        esc,
+      });
+    }
+  });
+
+  // Batch Selection Floating Bar
+  document.getElementById('batchBar')?.addEventListener('click', async (e) => {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    const findItem = (id) =>
+      state.queue.find((x) => x.id === id) ||
+      modeApproved().find((x) => x.id === id) ||
+      (state.workspace?.favorites || []).find((x) => x.id === id) ||
+      state.declined.find((x) => x.id === id);
+
+    if (e.target.id === 'batchClearBtn') {
+      selectedIds.clear();
+      document.querySelectorAll('.card-select-chk').forEach((c) => { c.checked = false; });
+      renderBatchBar();
+      return;
+    }
+
+    if (e.target.id === 'batchApproveBtn') {
+      const snaps = ids.map((id) => state.queue.find((x) => x.id === id)).filter(Boolean);
+      if (!snaps.length) return;
+      const currentMode = langMode;
+      const snapCopies = JSON.parse(JSON.stringify(snaps));
+      const idSet = new Set(snaps.map((s) => s.id));
+      state.queue = state.queue.filter((x) => !idSet.has(x.id));
+      const now = new Date().toISOString();
+      const appended = snaps.map((s) => ({ ...s, langMode: currentMode, approvedAt: now, status: 'approved_for_edit' }));
+      if (currentMode === 'ph') state.approvedPinoy = [...appended, ...(state.approvedPinoy || [])];
+      else state.approved = [...appended, ...(state.approved || [])];
+      selectedIds.clear();
+      updateTabCounts();
       render();
-      const el = document.getElementById('libQueryInput');
-      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      recordLocalActivity(`Batch approved ${snaps.length} clips`);
+      showToast(`Approved ${snaps.length} selected clips ✓`, {
+        onUndo: async () => {
+          if (currentMode === 'ph') state.approvedPinoy = state.approvedPinoy.filter((x) => !idSet.has(x.id));
+          else state.approved = state.approved.filter((x) => !idSet.has(x.id));
+          state.queue = [...snapCopies, ...state.queue.filter((x) => !idSet.has(x.id))];
+          updateTabCounts();
+          render();
+          enqueueSync(async () => {
+            for (const s of snapCopies) {
+              await fetch('/api/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: s.id, action: 'remove_approved', langMode: currentMode }) });
+            }
+            await fetch('/api/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'batch', action: 'restore_queue_batch', langMode: currentMode, itemsSnapshot: snapCopies }) });
+          });
+        },
+      });
+      enqueueSync(async () => {
+        for (const s of snaps) {
+          await fetch('/api/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: s.id, action: 'approve', langMode: currentMode, itemSnapshot: s }) });
+        }
+      }, 'Batch approve sync failed');
+      return;
+    }
+
+    if (e.target.id === 'batchDeclineBtn') {
+      const snaps = ids.map((id) => state.queue.find((x) => x.id === id)).filter(Boolean);
+      if (!snaps.length) return;
+      const currentMode = langMode;
+      const snapCopies = JSON.parse(JSON.stringify(snaps));
+      const idSet = new Set(snaps.map((s) => s.id));
+      state.queue = state.queue.filter((x) => !idSet.has(x.id));
+      const now = new Date().toISOString();
+      state.declined = [...snaps.map((s) => ({ ...s, langMode: currentMode, declinedAt: now })), ...(state.declined || []).filter((x) => !idSet.has(x.id))];
+      selectedIds.clear();
+      updateTabCounts();
+      render();
+      recordLocalActivity(`Batch declined ${snaps.length} clips`);
+      showToast(`Declined ${snaps.length} selected clips`, {
+        onUndo: async () => {
+          state.declined = state.declined.filter((x) => !idSet.has(x.id));
+          state.queue = [...snapCopies, ...state.queue.filter((x) => !idSet.has(x.id))];
+          updateTabCounts();
+          render();
+          enqueueSync(async () => {
+            for (const s of snapCopies) {
+              await fetch('/api/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: s.id, action: 'restore_declined', langMode: currentMode, itemSnapshot: s }) });
+            }
+          });
+        },
+      });
+      enqueueSync(async () => {
+        for (const s of snaps) {
+          await fetch('/api/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: s.id, action: 'decline', langMode: currentMode, itemSnapshot: s }) });
+        }
+      }, 'Batch decline sync failed');
+      return;
+    }
+
+    if (e.target.id === 'batchEpBtn') {
+      let added = 0;
+      for (const cid of ids) {
+        const clip = findItem(cid);
+        if (clip) {
+          try {
+            await callEpisodesApi({ action: 'add_item_to_episode', episodeId: 'active', item: clip });
+            state.queue = state.queue.filter((x) => x.id !== cid);
+            added++;
+          } catch {}
+        }
+      }
+      selectedIds.clear();
+      updateTabCounts();
+      render();
+      showToast(`Added ${added} clip(s) to current Episode ✓`);
+      return;
+    }
+
+    if (e.target.id === 'batchFavBtn') {
+      for (const cid of ids) {
+        const clip = findItem(cid);
+        if (clip && !isItemFavorite(cid)) await toggleFavoriteItem(clip);
+      }
+      selectedIds.clear();
+      render();
+      showToast(`Starred ${ids.length} item(s) ⭐`);
+      return;
+    }
+
+    if (e.target.id === 'batchTagBtn') {
+      const rawTag = prompt('Apply tag to selected clips (e.g. reaction, chaos, hook):', userPrefs.recentTag || '');
+      const clean = String(rawTag || '').trim().toLowerCase().replace(/^#+/, '').slice(0, 32);
+      if (!clean) return;
+      savePrefs({ recentTag: clean });
+      for (const cid of ids) {
+        const clip = findItem(cid);
+        if (clip && !(clip.tags || []).includes(clean)) {
+          await toggleItemTagOrCollection(cid, 'tags', clean);
+        }
+      }
+      selectedIds.clear();
+      render();
+      showToast(`Tagged ${ids.length} item(s) with #${clean} ✓`);
+    }
+  });
+
+  // Help Modal & Storage Retry
+  const helpModal = document.getElementById('helpModal');
+  document.getElementById('helpBtn')?.addEventListener('click', openHelpModal);
+  document.getElementById('helpCloseBtn')?.addEventListener('click', () => {
+    helpModal?.classList.add('hidden');
+    if (lastFocusedBeforeModal?.focus) lastFocusedBeforeModal.focus();
+  });
+  helpModal?.addEventListener('click', (e) => {
+    if (e.target === helpModal) {
+      helpModal.classList.add('hidden');
+      if (lastFocusedBeforeModal?.focus) lastFocusedBeforeModal.focus();
+    }
+  });
+  document.getElementById('storageBadge')?.addEventListener('click', () => {
+    if (syncFailedError) {
+      showToast(`Sync issue: ${syncFailedError}`, { onUndo: () => loadState(true), undoLabel: 'Reload State' });
+    } else {
+      loadState(true);
+      showToast('Refreshed workspace state ✓');
     }
   });
 
@@ -5161,14 +5657,37 @@ function applyAndRunPreset(presetId) {
     }
     if (e.key === 'Escape') {
       if (cmdModal && !cmdModal.classList.contains('hidden')) { closeCommandPalette(); return; }
+      if (helpModal && !helpModal.classList.contains('hidden')) { helpModal.classList.add('hidden'); if (lastFocusedBeforeModal?.focus) lastFocusedBeforeModal.focus(); return; }
       if (preModal && !preModal.classList.contains('hidden')) { preModal.classList.add('hidden'); return; }
       if (tplModal && !tplModal.classList.contains('hidden')) { tplModal.classList.add('hidden'); return; }
       if (vhModal && !vhModal.classList.contains('hidden')) { vhModal.classList.add('hidden'); return; }
       if (lbModal && !lbModal.classList.contains('hidden')) { lbModal.classList.add('hidden'); return; }
     }
 
+    // Simple focus trap when any modal dialog is open
+    if (e.key === 'Tab') {
+      const openModal = [cmdModal, helpModal, preModal, tplModal, vhModal].find((m) => m && !m.classList.contains('hidden'));
+      if (openModal) {
+        const focusables = [...openModal.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]')].filter((el) => el.offsetParent !== null);
+        if (focusables.length) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+        return;
+      }
+    }
+
     const tag = document.activeElement?.tagName;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.metaKey || e.ctrlKey || e.altKey) return;
+
+    if (e.key === '?') {
+      e.preventDefault();
+      if (helpModal && !helpModal.classList.contains('hidden')) helpModal.classList.add('hidden');
+      else openHelpModal();
+      return;
+    }
 
     const k = e.key.toLowerCase();
     if (activeTab === 'review') {
@@ -5193,14 +5712,25 @@ function applyAndRunPreset(presetId) {
       const card = cards[focusedCardIdx];
       if (k === 'a') card.querySelector('.do-approve, .do-approve-declined')?.click();
       else if (k === 'd') card.querySelector('.do-decline')?.click();
+      else if (k === 'f') card.querySelector('.do-toggle-fav')?.click();
       else if (k === 's') card.querySelector('.do-open-studio')?.click();
     }
   });
 })();
 
 async function loadState(skipIntroRender = false) {
-  const res = await fetch('/api/state');
-  state = await res.json();
+  try {
+    const res = await fetch('/api/state');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    state = await res.json();
+    syncFailedError = null;
+  } catch (err) {
+    const nice = humanizeError(err, 'Could not load workspace state');
+    syncFailedError = nice.technical;
+    updateSyncBadge();
+    showToast(nice.summary, { onUndo: () => loadState(true), undoLabel: 'Retry' });
+    return;
+  }
 
   const warn = document.getElementById('cloudWarn');
   if (state.storageMode === 'readonly-cloud') {
@@ -5210,6 +5740,17 @@ async function loadState(skipIntroRender = false) {
       '<b>Vercel storage notice:</b> Set <code>GITHUB_TOKEN</code> in Vercel Environment Variables to persist approvals, declined items, episodes &amp; Studio edits.';
   } else {
     warn.classList.add('hidden');
+  }
+
+  if (Array.isArray(userPrefs.platforms) && userPrefs.platforms.length) {
+    document.querySelectorAll('#platformChips input').forEach((inp) => {
+      inp.checked = userPrefs.platforms.includes(inp.value);
+      inp.closest('.chip')?.classList.toggle('active', inp.checked);
+    });
+  }
+  if (userPrefs.mediaMode && langMode !== 'ph') {
+    const mEl = document.getElementById('mediaModeSelect');
+    if (mEl) mEl.value = userPrefs.mediaMode;
   }
 
   updateSyncBadge();

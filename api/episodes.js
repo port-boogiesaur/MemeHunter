@@ -211,6 +211,59 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, episodes: store, approvedList: items });
     }
 
+    if (action === 'add_item_to_episode') {
+      const clip = body.item;
+      if (!clip || !clip.id) return res.status(400).json({ error: 'clip item with id required' });
+      const mergedClip = { ...clip, langMode, approvedAt: clip.approvedAt || now, status: 'approved_for_edit' };
+
+      if (!episodeId || episodeId === 'active' || episodeId === track.activeEpisode?.id) {
+        const nextList = [mergedClip, ...approvedList.filter((x) => x.id !== clip.id)];
+        if (!track.activeEpisode) {
+          const num = getNextEpisodeNumber(track);
+          const sum = generateEpisodeSummary(nextList, langMode);
+          track.activeEpisode = {
+            id: `ep_${langMode}_${num}`,
+            number: num,
+            langMode,
+            summary: sum,
+            customSummary: false,
+            name: buildEpisodeName(num, sum),
+            saved: false,
+            dirty: true,
+            itemCount: nextList.length,
+            spliceCount: nextList.reduce((a, it) => a + (it.splices?.length || 1), 0),
+            createdAt: now,
+            updatedAt: now,
+          };
+        } else {
+          track.activeEpisode.saved = false;
+          track.activeEpisode.dirty = true;
+          track.activeEpisode.itemCount = nextList.length;
+          track.activeEpisode.spliceCount = nextList.reduce((a, it) => a + (it.splices?.length || 1), 0);
+          track.activeEpisode.updatedAt = now;
+        }
+        if (episodeId && track.savedEpisodes.some((e) => e.id === episodeId)) {
+          track.savedEpisodes = track.savedEpisodes.map((e) =>
+            e.id === episodeId
+              ? { ...e, items: nextList, itemCount: nextList.length, spliceCount: track.activeEpisode.spliceCount, updatedAt: now }
+              : e
+          );
+        }
+        await writeMultipleData({ episodes: store, [approvedKey]: nextList }, `feat(episodes:${langMode}): add clip ${clip.id}`);
+        return res.status(200).json({ ok: true, episodes: store, approvedList: nextList, targetName: track.activeEpisode.name });
+      }
+
+      const target = track.savedEpisodes.find((e) => e.id === episodeId);
+      if (!target) return res.status(404).json({ error: 'Target episode not found' });
+      const prevItems = Array.isArray(target.items) ? target.items : [];
+      target.items = [mergedClip, ...prevItems.filter((x) => x.id !== clip.id)];
+      target.itemCount = target.items.length;
+      target.spliceCount = target.items.reduce((a, it) => a + (it.splices?.length || 1), 0);
+      target.updatedAt = now;
+      await writeMultipleData({ episodes: store }, `feat(episodes:${langMode}): append clip ${clip.id} to ${target.name}`);
+      return res.status(200).json({ ok: true, episodes: store, targetName: target.name });
+    }
+
     if (action === 'delete_episode') {
       const removed = track.savedEpisodes.find((e) => e.id === episodeId);
       track.savedEpisodes = track.savedEpisodes.filter((e) => e.id !== episodeId);
