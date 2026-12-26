@@ -79,11 +79,16 @@ export const DEFAULT_PRESETS = [
 export function normalizeWorkspace(raw) {
   const ws = raw && typeof raw === 'object' ? raw : {};
   const presets = Array.isArray(ws.presets) && ws.presets.length ? ws.presets : DEFAULT_PRESETS;
+  const rawAudio = ws.audioLab && typeof ws.audioLab === 'object' ? ws.audioLab : {};
   return {
     favorites: Array.isArray(ws.favorites) ? ws.favorites : [],
     presets,
     activity: Array.isArray(ws.activity) ? ws.activity.slice(0, 50) : [],
     episodeSnapshots: ws.episodeSnapshots && typeof ws.episodeSnapshots === 'object' ? ws.episodeSnapshots : {},
+    audioLab: {
+      assets: Array.isArray(rawAudio.assets) ? rawAudio.assets : [],
+      pronunciations: Array.isArray(rawAudio.pronunciations) ? rawAudio.pronunciations : [],
+    },
   };
 }
 
@@ -233,6 +238,65 @@ export default async function handler(req, res) {
         `feat(undo): restore discarded ${langMode} episode`
       );
       return res.status(200).json({ ok: true, approvedList: approvedList || [], episodes: store, workspace: ws });
+    }
+
+    if (action === 'save_audio_asset') {
+      const a = body.asset;
+      if (!a || !a.id) return res.status(400).json({ error: 'Audio asset with id required' });
+      const now = new Date().toISOString();
+      const versions = Array.isArray(a.versions) ? a.versions.slice(0, 20) : [];
+      const cleanAsset = {
+        id: String(a.id).slice(0, 64),
+        title: String(a.title || 'Untitled Voiceover').trim().slice(0, 120),
+        script: String(a.script || '').slice(0, 5000),
+        voiceId: String(a.voiceId || 'filipino_male'),
+        voiceName: String(a.voiceName || 'Filipino Male'),
+        engine: String(a.engine || 'transformers-mms-tgl'),
+        durationSec: Number(a.durationSec || 0),
+        activeVersion: Number(a.activeVersion || versions[0]?.version || 1),
+        versions: versions.map((v) => ({
+          version: Number(v.version || 1),
+          voiceId: String(v.voiceId || a.voiceId || 'filipino_male'),
+          voiceName: String(v.voiceName || a.voiceName || 'Filipino Male'),
+          engine: String(v.engine || a.engine || 'transformers-mms-tgl'),
+          script: String(v.script || a.script || '').slice(0, 5000),
+          durationSec: Number(v.durationSec || 0),
+          blobKey: String(v.blobKey || ''),
+          waveformPeaks: Array.isArray(v.waveformPeaks) ? v.waveformPeaks.slice(0, 64) : [],
+          createdAt: v.createdAt || now,
+        })),
+        tags: Array.isArray(a.tags) ? a.tags.slice(0, 12) : [],
+        createdAt: a.createdAt || now,
+        updatedAt: now,
+      };
+      const prevIdx = ws.audioLab.assets.findIndex((x) => x.id === cleanAsset.id);
+      if (prevIdx >= 0) ws.audioLab.assets[prevIdx] = cleanAsset;
+      else ws.audioLab.assets = [cleanAsset, ...ws.audioLab.assets].slice(0, 120);
+      pushActivity(ws, { text: `Saved audio "${cleanAsset.title}" (${cleanAsset.voiceName})`, kind: 'audio', langMode: body.langMode || 'en' });
+      await writeData('workspace', ws, `feat(audio-lab): save ${cleanAsset.title}`);
+      return res.status(200).json({ ok: true, asset: cleanAsset, workspace: ws });
+    }
+
+    if (action === 'delete_audio_asset') {
+      const { id } = body;
+      if (!id) return res.status(400).json({ error: 'Audio asset id required' });
+      ws.audioLab.assets = ws.audioLab.assets.filter((x) => x.id !== id);
+      pushActivity(ws, { text: `Deleted audio asset ${id}`, kind: 'audio', langMode: body.langMode || 'en' });
+      await writeData('workspace', ws, `chore(audio-lab): delete ${id}`);
+      return res.status(200).json({ ok: true, workspace: ws });
+    }
+
+    if (action === 'save_pronunciations') {
+      const list = Array.isArray(body.pronunciations) ? body.pronunciations : [];
+      ws.audioLab.pronunciations = list
+        .filter((p) => p && p.word && p.spoken)
+        .slice(0, 200)
+        .map((p) => ({
+          word: String(p.word).trim().slice(0, 48),
+          spoken: String(p.spoken).trim().slice(0, 64),
+        }));
+      await writeData('workspace', ws, 'chore(audio-lab): update pronunciation overrides');
+      return res.status(200).json({ ok: true, workspace: ws });
     }
 
     return res.status(400).json({ error: 'Unknown workspace action' });

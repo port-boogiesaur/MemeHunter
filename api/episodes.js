@@ -37,6 +37,7 @@ function saveTrackActiveEpisode(track, approvedList, langMode, customSummary) {
     createdAt: active?.createdAt || now,
     savedAt: now,
     updatedAt: now,
+    ...(active?.directionNote ? { directionNote: active.directionNote } : {}),
   };
 
   const existingIdx = track.savedEpisodes.findIndex((e) => e.id === episodeRecord.id || e.number === targetNum);
@@ -60,6 +61,7 @@ function saveTrackActiveEpisode(track, approvedList, langMode, customSummary) {
     spliceCount,
     createdAt: episodeRecord.createdAt,
     updatedAt: now,
+    ...(episodeRecord.directionNote ? { directionNote: episodeRecord.directionNote } : {}),
   };
 
   return episodeRecord;
@@ -203,6 +205,7 @@ export default async function handler(req, res) {
         spliceCount: target.spliceCount || items.length,
         createdAt: target.createdAt,
         updatedAt: now,
+        ...(target.directionNote ? { directionNote: target.directionNote } : {}),
       };
       await writeMultipleData(
         { episodes: store, [approvedKey]: items },
@@ -262,6 +265,42 @@ export default async function handler(req, res) {
       target.updatedAt = now;
       await writeMultipleData({ episodes: store }, `feat(episodes:${langMode}): append clip ${clip.id} to ${target.name}`);
       return res.status(200).json({ ok: true, episodes: store, targetName: target.name });
+    }
+
+    if (action === 'update_episode_note') {
+      const text = String(body.note ?? '').trim().slice(0, 1000);
+      if (!track.activeEpisode) {
+        const num = getNextEpisodeNumber(track);
+        const sum = generateEpisodeSummary(approvedList, langMode);
+        track.activeEpisode = {
+          id: `ep_${langMode}_${num}`,
+          number: num,
+          langMode,
+          summary: sum,
+          customSummary: false,
+          name: buildEpisodeName(num, sum),
+          saved: false,
+          dirty: true,
+          itemCount: approvedList.length,
+          spliceCount: approvedList.reduce((a, it) => a + (it.splices?.length || 1), 0),
+          createdAt: now,
+          updatedAt: now,
+        };
+      }
+      track.activeEpisode.directionNote = {
+        text,
+        scope: 'episode',
+        episodeId: track.activeEpisode.id,
+        updatedAt: now,
+      };
+      track.activeEpisode.updatedAt = now;
+      if (track.activeEpisode.saved) {
+        track.savedEpisodes = track.savedEpisodes.map((e) =>
+          e.id === track.activeEpisode.id ? { ...e, directionNote: track.activeEpisode.directionNote, updatedAt: now } : e
+        );
+      }
+      await writeMultipleData({ episodes: store }, `chore(episodes:${langMode}): update direction note`);
+      return res.status(200).json({ ok: true, episodes: store });
     }
 
     if (action === 'delete_episode') {

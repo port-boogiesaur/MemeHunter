@@ -225,6 +225,7 @@ export function renderHomeDashboard({
           <button type="button" id="dashQuickHunt" class="btn btn-sm">${icon('inbox', 14)} Queue</button>
           <button type="button" id="dashQuickApproved" class="btn btn-sm">${icon('layers', 14)} Episode ${activeNum} (${approved.length})</button>
           <button type="button" id="dashQuickStudio" class="btn btn-sm">${icon('sliders', 14)} Studio</button>
+          <button type="button" id="dashQuickAudioLab" class="btn btn-sm">${icon('audioLines', 14)} Audio Lab</button>
           <button type="button" id="dashQuickLibrary" class="btn btn-sm">${icon('library', 14)} Search Library</button>
           <button type="button" id="dashQuickBrain" class="btn btn-sm">${icon('brain', 14)} Humor Brain</button>
         </div>

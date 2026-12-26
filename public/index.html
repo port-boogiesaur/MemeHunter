@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=14" />
+  <link rel="stylesheet" href="/styles.css?v=15" />
 </head>
 <body>
   <!-- INTRO & EPISODE GATE -->
@@ -151,7 +151,9 @@
           <div class="help-row"><span>Decline Candidate</span><span><kbd class="kbd-key">D</kbd></span></div>
           <div class="help-row"><span>Toggle Favorite</span><span><kbd class="kbd-key">F</kbd></span></div>
           <div class="help-row"><span>Open in Studio</span><span><kbd class="kbd-key">S</kbd></span></div>
-          <div class="help-row"><span>Toggle Shortcuts</span><span><kbd class="kbd-key">?</kbd></span></div>
+          <div class="help-row"><span>Open Shortcuts</span><span><kbd class="kbd-key">?</kbd></span></div>
+          <div class="help-row"><span>Studio Play / Pause</span><span><kbd class="kbd-key">Space</kbd></span></div>
+          <div class="help-row"><span>Studio Next / Prev Clip</span><span><kbd class="kbd-key">J</kbd> / <kbd class="kbd-key">K</kbd></span></div>
           <div class="help-row"><span>Close Dialog</span><span><kbd class="kbd-key">Esc</kbd></span></div>
         </div>
         <div class="help-block">
@@ -160,10 +162,30 @@
           <div class="help-tip"><b>Queue:</b> Search across platforms, filter with presets, batch-triage, or launch Rapid Review.</div>
           <div class="help-tip"><b>Episode Pack:</b> Clips staged in the active episode, health readiness, templates, and JSON export.</div>
           <div class="help-tip"><b>Favorites:</b> Saved keepers decoupled from any episode until you assign them.</div>
-          <div class="help-tip"><b>Studio:</b> Timeline splicer, edge cropper, lasso watermark mask, FX, and voiceover script.</div>
+          <div class="help-tip"><b>Studio:</b> Unified 3-pane workspace — Clip Sequence, Preview Stage &amp; Timeline, Contextual Inspector.</div>
+          <div class="help-tip"><b>Audio Lab:</b> Standalone voiceover synthesis (local neural Filipino Male &amp; English), takes &amp; library.</div>
           <div class="help-tip"><b>Episodes &amp; Library:</b> Manage archived episodes, search every clip, and recover declined items.</div>
           <div class="help-tip"><b>Humor Brain:</b> Manage search rules, dialects, and submit style requests to the agent.</div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STUDIO SAVED AUDIO PICKER MODAL -->
+  <div id="audioPickerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Attach Audio from Audio Lab">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <div class="modal-title-group">
+          <svg class="mh-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+          <h2>Attach Saved Audio Asset</h2>
+        </div>
+        <button type="button" id="audioPickerCloseBtn" class="icon-btn" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div id="audioPickerList" class="preexport-list"></div>
+      <div class="modal-actions">
+        <button type="button" id="audioPickerNewBtn" class="btn btn-primary btn-sm">Open Audio Lab to Create New</button>
       </div>
     </div>
   </div>
@@ -249,6 +271,11 @@
         <button class="tab" data-tab="studio" id="tabStudio">
           <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
           <span class="tab-label">Studio</span>
+        </button>
+        <button class="tab" data-tab="audiolab" id="tabAudioLab">
+          <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+          <span class="tab-label">Audio Lab</span>
+          <span class="nav-count" data-count-for="audiolab">0</span>
         </button>
         <button class="tab" data-tab="humors" id="tabHumors">
           <svg class="mh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg>
@@ -411,6 +438,6 @@
   <div id="batchBar" class="batch-bar hidden" role="region" aria-label="Batch Selection Actions"></div>
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="/app.js?v=14"></script>
+  <script type="module" src="/app.js?v=15"></script>
 </body>
 </html>

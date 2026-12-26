@@ -1,4 +1,4 @@
-import { icon } from './modules/icons.js?v=14';
+import { icon } from './modules/icons.js?v=15';
 import {
   COLLECTIONS,
   EPISODE_TEMPLATES,
@@ -9,7 +9,7 @@ import {
   isSourceUnavailable,
   scoreCandidatePotential,
   searchGlobalLibrary,
-} from './modules/intelligence.js?v=14';
+} from './modules/intelligence.js?v=15';
 import {
   buildTagsCollectionsBarHtml,
   renderEmptyStateHtml,
@@ -21,7 +21,12 @@ import {
   renderHomeDashboard,
   renderRapidReviewView,
   renderSourceRecoveryHtml,
-} from './modules/workspace-views.js?v=14';
+} from './modules/workspace-views.js?v=15';
+import { renderUnifiedStudioView } from './modules/studio-view.js?v=15';
+import { renderAudioLabView } from './modules/audio-lab.js?v=15';
+import { audioEngine } from './modules/audio-engine.js?v=15';
+import { bindAudioPlayerEvents, globalAudioController } from './modules/audio-player.js?v=15';
+import { deleteAudioBlob, saveAudioBlob } from './modules/audio-db.js?v=15';
 
 const PRESETS = [
   'narrator_deadpan',
@@ -88,8 +93,42 @@ let state = {
     presets: [],
     activity: [],
     episodeSnapshots: {},
+    audioLab: { assets: [], pronunciations: [] },
   },
 };
+
+function loadSavedAudioDraft() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('memehunter_audiolab_draft') || 'null');
+    if (raw && typeof raw === 'object') return raw;
+  } catch {}
+  return null;
+}
+function saveLocalAudioDraft(d) {
+  try {
+    localStorage.setItem('memehunter_audiolab_draft', JSON.stringify(d));
+  } catch {}
+}
+
+let studioSelectedSplices = new Set();
+let studioOpenAccordions = new Set(['edit']);
+let audioLabReturnContext = null;
+let audioLabDraft = loadSavedAudioDraft() || {
+  id: '',
+  title: '',
+  script: '',
+  voiceId: 'filipino_male',
+  activeVersion: 0,
+  versions: [],
+  dirty: false,
+};
+let audioLabLibQuery = '';
+let audioLabGenerating = false;
+let audioLabAbortController = null;
+let audioLabProgress = null;
+let audioLabError = null;
+let audioLabErrDetailsOpen = false;
+let audioLabSamplePlayingId = '';
 
 function loadSavedPrefs() {
   try {
@@ -472,10 +511,12 @@ function updateEpisodeHud() {
 
 function updateTabCounts() {
   const modeFavsCount = (state.workspace?.favorites || []).filter((f) => (f.langMode || 'en') === langMode).length;
+  const audioCount = (state.workspace?.audioLab?.assets || []).length;
   const map = {
     queue: modeQueue().length,
     approved: modeApproved().length,
     favorites: modeFavsCount,
+    audiolab: audioCount,
   };
   for (const [k, v] of Object.entries(map)) {
     const el = document.querySelector(`.nav-count[data-count-for="${k}"]`);
@@ -671,7 +712,7 @@ async function callEpisodesApi(payload) {
 }
 
 function syncOverlayBodyState() {
-  const anyModalOpen = ['saveCheckerModal', 'cmdPaletteModal', 'preExportModal', 'templateModal', 'versionHistoryModal', 'helpModal', 'lightboxModal'].some((id) => {
+  const anyModalOpen = ['saveCheckerModal', 'cmdPaletteModal', 'preExportModal', 'templateModal', 'versionHistoryModal', 'helpModal', 'lightboxModal', 'audioPickerModal'].some((id) => {
     const el = document.getElementById(id);
     return el && !el.classList.contains('hidden');
   });
@@ -1087,6 +1128,10 @@ function normalizeItemForStudio(item) {
   clone.watermarks = Array.isArray(clone.watermarks) ? clone.watermarks : [];
   clone.playbackRate = Number(clone.playbackRate || 1);
   clone.userComment = clone.userComment || '';
+  clone.editingNote = clone.editingNote && typeof clone.editingNote === 'object'
+    ? { ...clone.editingNote, text: String(clone.editingNote.text ?? clone.userComment ?? '') }
+    : { text: clone.userComment || '', scope: 'clip', clipId: clone.id || '', episodeId: currentTrack().activeEpisode?.id || '', updatedAt: clone.updatedAt || null };
+  clone.attachedAudio = clone.attachedAudio && typeof clone.attachedAudio === 'object' ? { ...clone.attachedAudio } : null;
   clone.tags = Array.isArray(clone.tags) ? clone.tags : [];
   clone.collections = Array.isArray(clone.collections) ? clone.collections : [];
 
@@ -1146,6 +1191,7 @@ function openItemInStudio(item, sourceKind = 'queue') {
       : item.formatTarget === '16:9'
       ? '16:9'
       : userPrefs.lastAspect || 'orig';
+  studioSelectedSplices = new Set();
   studioDraft = {
     item: normalizeItemForStudio(item),
     sourceKind,
@@ -1297,7 +1343,7 @@ function updateStudioCropUi() {
   const applyTrim = Boolean(studioDraft.cropPreviewTrim);
 
   // Sync sliders & value labels in Clip tab
-  const panel = document.getElementById('stCropBoxPanel');
+  const panel = document.getElementById('stCropBoxPanel') || document.getElementById('studioShell');
   if (panel) {
     const titleNum = panel.querySelector('#stCropSpliceNum');
     if (titleNum) titleNum.textContent = `#${studioDraft.activeSpliceIdx + 1}`;
@@ -1408,12 +1454,12 @@ function updateStudioWatermarkUi() {
   const lassoBtn = document.getElementById('stLassoModeBtn');
   if (lassoBtn) {
     lassoBtn.classList.toggle('active', Boolean(studioDraft.lassoActive));
-    lassoBtn.innerHTML = `${icon('wand', 13)} ${studioDraft.lassoActive ? 'Drawing Lasso (Release)' : 'Lasso Watermark'}`;
+    lassoBtn.innerHTML = `${icon('wand', 13)} ${studioDraft.lassoActive ? 'Drawing Lasso...' : 'Lasso WM'}`;
   }
   const panelBtn = document.getElementById('stWmDrawBtn');
   if (panelBtn) {
     panelBtn.classList.toggle('active', Boolean(studioDraft.lassoActive));
-    panelBtn.innerHTML = studioDraft.lassoActive ? `${icon('x', 13)} Cancel Lasso` : `${icon('wand', 13)} Draw Watermark Lasso`;
+    panelBtn.innerHTML = studioDraft.lassoActive ? `${icon('x', 13)} Cancel Lasso` : `${icon('wand', 13)} Draw Lasso`;
   }
   const prevBtn = document.getElementById('stWmPreviewBtn');
   if (prevBtn) {
@@ -1471,26 +1517,27 @@ function buildStudioLinesHtml(it) {
 
 function updateStudioSplicerUi({ rebuildRows = true } = {}) {
   if (!studioDraft) return;
+  if (rebuildRows && activeTab === 'studio') {
+    const activeElTag = document.activeElement?.className || '';
+    // Full lightweight re-render keeps left sequence thumbnails/indicators + right contextual inspector summaries synced cleanly
+    if (!/sp-start|sp-end|sp-note|sp-role/.test(activeElTag)) {
+      render();
+      return;
+    }
+  }
   const it = studioDraft.item;
   const totalSec = it.mediaType === 'video' ? computeTotalCutSeconds(it.splices) : 0;
-
-  if (rebuildRows) {
-    const spList = document.getElementById('stSplicesList');
-    if (spList) spList.innerHTML = buildStudioSpliceRowsHtml(it);
-    const lnList = document.getElementById('stLinesList');
-    if (lnList) lnList.innerHTML = buildStudioLinesHtml(it);
-  }
   const track = document.getElementById('studioTimelineTrack');
   if (track) track.innerHTML = buildStudioTimelineBlocksHtml(it);
   const pills = document.getElementById('studioTimelinePills');
   if (pills) pills.innerHTML = buildStudioTimelinePillsHtml(it);
   const activeLbl = document.getElementById('stActiveSpliceNum');
-  if (activeLbl) activeLbl.textContent = `#${studioDraft.activeSpliceIdx + 1}`;
+  if (activeLbl) activeLbl.textContent = `Clip ${String((studioDraft.activeSpliceIdx || 0) + 1).padStart(2, '0')}`;
   const jumpBtn = document.getElementById('stJumpActiveBtn');
-  if (jumpBtn) jumpBtn.innerHTML = `${icon('play', 13)} Play Splice #${studioDraft.activeSpliceIdx + 1}`;
+  if (jumpBtn) jumpBtn.innerHTML = `${icon('play', 13)} Play Clip ${String((studioDraft.activeSpliceIdx || 0) + 1).padStart(2, '0')}`;
   const totalPill = document.getElementById('stTotalOutputPill');
   if (totalPill) {
-    totalPill.textContent = `Total Output: ${totalSec}s (${(it.splices || []).length} cut${(it.splices || []).length === 1 ? '' : 's'})`;
+    totalPill.textContent = `Total: ${totalSec}s (${(it.splices || []).length} clip${(it.splices || []).length === 1 ? '' : 's'})`;
   }
   const dirtyPill = document.getElementById('stUnsavedPill');
   if (dirtyPill) dirtyPill.classList.toggle('hidden', !studioDraft.dirty);
@@ -1500,11 +1547,26 @@ function updateStudioSplicerUi({ rebuildRows = true } = {}) {
 
 function updateStudioLinesUi() {
   if (!studioDraft) return;
-  const it = studioDraft.item;
   const lnList = document.getElementById('stLinesList');
-  if (lnList) lnList.innerHTML = buildStudioLinesHtml(it);
-  const subBtn = document.querySelector('.st-sec-btn[data-sec="script"], .subtab[data-subtab="voice"]');
-  if (subBtn) subBtn.textContent = `SCRIPT (${(it.lines || []).length})`;
+  if (!lnList) return;
+  const it = studioDraft.item;
+  const spliceOpts = ['all', 'intro', ...(it.splices || []).map((_, i) => `sp_${i + 1}`)];
+  lnList.innerHTML = (it.lines || [])
+    .map(
+      (ln, idx) => `
+      <div class="studio-line-row" data-ln-idx="${idx}">
+        <select class="ln-splice" title="Target clip">
+          ${spliceOpts.map((s) => `<option value="${s}" ${ln.targetSplice === s ? 'selected' : ''}>${s === 'all' ? 'All' : s === 'intro' ? 'Hook' : `Clip ${String(s.replace('sp_', '')).padStart(2, '0')}`}</option>`).join('')}
+        </select>
+        <select class="ln-preset">
+          ${PRESETS.map((p) => `<option value="${p}" ${ln.preset === p ? 'selected' : ''}>${p}</option>`).join('')}
+        </select>
+        <input type="text" class="ln-text" value="${esc(ln.text)}" placeholder="Spoken line or caption..." />
+        <button type="button" class="btn btn-sm st-ln-speak" data-tooltip="Preview">${icon('volume2', 13)}</button>
+        <button type="button" class="btn btn-sm st-ln-del" data-tooltip="Remove">${icon('x', 13)}</button>
+      </div>`
+    )
+    .join('');
 }
 
 function renderStudioTab() {
@@ -1516,12 +1578,6 @@ function renderStudioTab() {
     ? ['video_clip', 'pinoy_fast_cut', 'pinoy_subtitled_clip', 'pinoy_reaction_duet', 'split_screen_reaction']
     : ['crop_reveal', 'comment_chain', 'text_reveal', 'cursed_cutaway', 'video_clip', 'split_screen_reaction'];
 
-  if (studioDraft.subtab === 'voice') studioDraft.subtab = 'script';
-  const activeSec = ['clip', 'cut', 'crop', 'audio', 'fx', 'sfx', 'watermark', 'script'].includes(studioDraft.subtab)
-    ? studioDraft.subtab
-    : 'clip';
-  studioDraft.subtab = activeSec;
-
   const listForNav =
     studioDraft.sourceKind === 'queue'
       ? getSortedQueueItems(modeQueue(), buildLibraryCorpus(state, langMode))
@@ -1531,386 +1587,43 @@ function renderStudioTab() {
       ? modeDeclined()
       : [];
   const navIdx = listForNav.findIndex((x) => x.id === studioDraft.originalId);
+  const track = currentTrack();
 
-  const aspectCls =
-    studioDraft.aspectPreview === '9:16'
-      ? 'aspect-9x16'
-      : studioDraft.aspectPreview === '16:9'
-      ? 'aspect-16x9'
-      : '';
-  const cropCls =
-    it.mediaType === 'image' && studioDraft.cropZone === 'top'
-      ? 'crop-top'
-      : it.mediaType === 'image' && studioDraft.cropZone === 'bottom'
-      ? 'crop-bottom'
-      : '';
-
-  const totalSec = it.mediaType === 'video' ? computeTotalCutSeconds(it.splices) : 0;
-  const timelineBlocksHtml = buildStudioTimelineBlocksHtml(it);
-  const spliceRowsHtml = buildStudioSpliceRowsHtml(it);
-  const linesHtml = buildStudioLinesHtml(it);
-  const isFav = it.id ? isItemFavorite(it.id) : false;
-
-  const quickChips = (isPh ? QUICK_COMMENTS_PH : QUICK_COMMENTS_EN)
-    .map((c) => `<button type="button" class="prompt-chip st-add-chip" data-chip="${esc(c)}">+ ${esc(c)}</button>`)
-    .join('');
-
-  const wmCount =
-    (it.watermarks || []).length +
-    (it.splices || []).reduce((acc, s) => acc + ((s.watermarks || []).length), 0);
-
-  const secButtons = [
-    { id: 'clip', label: 'CLIP' },
-    { id: 'cut', label: it.mediaType === 'video' ? `CUT (${(it.splices || []).length})` : 'CUT' },
-    { id: 'crop', label: 'CROP' },
-    { id: 'audio', label: 'AUDIO' },
-    { id: 'fx', label: 'FX' },
-    { id: 'sfx', label: `SFX${(it.sfxTags || []).length ? ` (${it.sfxTags.length})` : ''}` },
-    { id: 'watermark', label: `WATERMARK${wmCount ? ` (${wmCount})` : ''}` },
-    { id: 'script', label: `SCRIPT (${(it.lines || []).length})` },
-  ];
-
-  const sourceBadgeMap = {
-    queue: 'QUEUE ITEM',
-    approved: `APPROVED · EPISODE ${currentTrack().activeEpisode?.number || 1}`,
-    declined: 'DECLINED ITEM',
-    new_link: 'NEW / PASTED LINK',
-  };
-
-  const spAudioRows = (it.splices || [])
-    .map(
-      (sp, idx) => `
-      <div class="action-row" style="padding:7px 10px">
-        <div class="action-main">
-          <b>Splice #${idx + 1} (${formatTimeSec(sp.start)} → ${formatTimeSec(sp.end)})</b>
-          <span>${esc(sp.role || 'main')}${sp.note ? ` · ${esc(sp.note)}` : ''}</span>
-        </div>
-        <button type="button" class="btn btn-sm st-audio-sp-mute ${sp.muteAudio ? 'btn-decline' : ''}" data-sp-idx="${idx}">${icon(sp.muteAudio ? 'volumeX' : 'volume2', 13)} ${sp.muteAudio ? 'Muted' : 'Keep Audio'}</button>
-      </div>`
-    )
-    .join('');
-
-  return `
-    <div class="studio-shell" id="studioShell">
-      <div class="studio-topbar">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span class="pill">${esc(sourceBadgeMap[studioDraft.sourceKind] || 'STUDIO')}</span>
-          <span class="pill p-${esc(it.platform)}">${esc(it.platform)}${it.subsource ? ` · ${esc(it.subsource)}` : ''}</span>
-          ${it.mediaType === 'video' ? `<span class="pill video" id="stTotalOutputPill">Output: ${totalSec}s (${(it.splices || []).length})</span>` : ''}
-          <span id="stUnsavedPill" class="ep-save-state unsaved ${studioDraft.dirty ? '' : 'hidden'}">Unsaved edits</span>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          <button type="button" class="btn btn-sm btn-star ${isFav ? 'active' : ''}" id="stFavBtn">${icon('star', 13)} ${isFav ? 'Starred' : 'Favorite'}</button>
-          <button type="button" class="btn btn-sm ${studioFocusMode ? 'btn-primary' : ''}" id="stFocusBtn" data-tooltip="Toggle distraction-free stage">${icon(studioFocusMode ? 'minimize' : 'maximize', 13)} ${studioFocusMode ? 'Exit Focus' : 'Focus'}</button>
-          ${
-            listForNav.length > 1
-              ? `<button type="button" class="btn btn-sm" id="stPrevItemBtn" ${navIdx <= 0 ? 'disabled' : ''}>${icon('arrowLeft', 13)} Prev</button>
-                 <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono)">${navIdx + 1}/${listForNav.length}</span>
-                 <button type="button" class="btn btn-sm" id="stNextItemBtn" ${navIdx < 0 || navIdx >= listForNav.length - 1 ? 'disabled' : ''}>Next ${icon('arrowRight', 13)}</button>`
-              : ''
-          }
-          <button type="button" class="btn btn-sm" id="stNewBlankBtn">${icon('plus', 13)} New Link</button>
-        </div>
-      </div>
-
-      <div class="studio-url-bar">
-        <input id="stUrlInput" type="url" value="${esc(it.sourceUrl || it.mediaUrl || '')}" placeholder="Paste YouTube, TikTok, Facebook, Instagram, X, MP4, or image URL..." />
-        <button type="button" id="stInspectBtn" class="btn btn-sm" ${studioDraft.inspecting ? 'disabled' : ''}>${studioDraft.inspecting ? `${icon('loader', 13, 'mh-spin')} Loading...` : `${icon('search', 13)} Load Preview`}</button>
-        ${it.sourceUrl ? `<a class="btn btn-sm" href="${esc(it.sourceUrl)}" target="_blank">${icon('externalLink', 13)} Source</a>` : '<span></span>'}
-        <select id="stMediaTypeSel" style="width:auto">
-          <option value="video" ${it.mediaType === 'video' ? 'selected' : ''}>Video</option>
-          <option value="image" ${it.mediaType === 'image' ? 'selected' : ''}>Image</option>
-        </select>
-      </div>
-
-      <div class="studio-grid">
-        <!-- LEFT VISUAL STAGE -->
-        <div class="studio-stage">
-          <div class="stage-toolbar">
-            <div class="seg-group" title="Simulate target video frame">
-              <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === 'orig' ? 'active' : ''}" data-aspect="orig">Original</button>
-              <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === '9:16' ? 'active' : ''}" data-aspect="9:16">9:16</button>
-              <button type="button" class="seg-btn st-aspect ${studioDraft.aspectPreview === '16:9' ? 'active' : ''}" data-aspect="16:9">16:9</button>
-            </div>
-            ${
-              it.mediaType === 'image'
-                ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                    <div class="seg-group" title="Simulate Crop-Reveal">
-                      <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'full' ? 'active' : ''}" data-crop="full">Full</button>
-                      <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'top' ? 'active' : ''}" data-crop="top">Top Setup</button>
-                      <button type="button" class="seg-btn st-crop ${studioDraft.cropZone === 'bottom' ? 'active' : ''}" data-crop="bottom">Bottom</button>
-                    </div>
-                    <button type="button" id="stLassoModeBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">${icon('wand', 13)} Lasso Watermark</button>
-                    <button type="button" id="stWmPreviewBtn" class="btn btn-sm ${studioDraft.wmBlendPreview !== false ? 'btn-primary' : ''}">${icon('sparkles', 13)} ${studioDraft.wmBlendPreview !== false ? 'Blend On' : 'Blend Off'}</button>
-                  </div>`
-                : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                    <div class="seg-group" title="Preview Speed">
-                      ${[0.75, 1, 1.25, 1.5, 2].map((r) => `<button type="button" class="seg-btn st-rate ${studioDraft.playbackRate === r ? 'active' : ''}" data-rate="${r}">${r}x</button>`).join('')}
-                    </div>
-                    <button type="button" id="stCropPreviewTrimBtn" class="btn btn-sm ${studioDraft.cropPreviewTrim ? 'btn-primary' : ''}" data-tooltip="Toggle live cropped preview">${icon('crop', 13)} ${studioDraft.cropPreviewTrim ? 'Cropped View On' : 'Preview Crop'}</button>
-                    <button type="button" id="stLassoModeBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">${icon('wand', 13)} Lasso Watermark</button>
-                    <button type="button" id="stWmPreviewBtn" class="btn btn-sm ${studioDraft.wmBlendPreview !== false ? 'btn-primary' : ''}">${icon('sparkles', 13)} ${studioDraft.wmBlendPreview !== false ? 'Blend On' : 'Blend Off'}</button>
-                  </div>`
-            }
-          </div>
-
-          <div class="stage-canvas-wrap">
-            <div class="stage-frame ${aspectCls} ${cropCls}" id="studioPlayerFrame">
-              ${
-                studioDraft.inspecting
-                  ? '<div class="skeleton-stack" style="width:min(360px,82%);padding:24px"><div class="skeleton sk-box"></div><div class="skeleton sk-line lg"></div><div class="skeleton sk-line md"></div></div>'
-                  : it.mediaUrl
-                  ? renderPlayerHtml(it, it.mediaUrl, it.title, 'studioMediaEl')
-                  : renderEmptyStateHtml({ iconName: 'film', title: 'No clip loaded in stage', subtitle: 'Paste a URL above or pick a clip from Queue or Episode Pack.' })
-              }
-              <div class="safe-zone-guide">
-                <div class="safe-zone-top"></div>
-                <div class="safe-zone-bottom"></div>
-              </div>
-              ${buildCropOverlayHtml(it.splices?.[studioDraft.activeSpliceIdx], studioDraft.cropPreviewTrim)}
-              <div id="stWmOverlayWrap" class="wm-overlay-wrap">${buildWatermarksStageHtml()}</div>
-              <canvas id="stLassoCanvas" class="lasso-canvas ${studioDraft.lassoActive ? '' : 'hidden'}"></canvas>
-              <div id="stCutawayBadge" class="cutaway-pip-badge ${!it.reactionCutaway || it.reactionCutaway === 'none' ? 'hidden' : ''}">Cutaway: ${esc(it.reactionCutaway)} (${esc(it.cutawayPlacement)})</div>
-            </div>
-          </div>
-
-          ${
-            it.mediaType === 'video'
-              ? `<div class="timeline-panel">
-                  <div class="timeline-head">
-                    <span>${icon('scissors', 13)} Active Splice: <b id="stActiveSpliceNum">#${studioDraft.activeSpliceIdx + 1}</b></span>
-                    <span id="studioClockLabel">${it.videoProvider === 'direct_mp4' || it.videoProvider === 'youtube' ? 'Playhead: 0:00' : 'Type timestamps in CUT section'}</span>
-                  </div>
-                  <div class="timeline-track" id="studioTimelineTrack">${timelineBlocksHtml}</div>
-                  <div class="timeline-pills" id="studioTimelinePills">${buildStudioTimelinePillsHtml(it)}</div>
-                  <div class="timeline-controls">
-                    <button type="button" class="btn btn-sm" id="stMarkStartBtn">Set Start</button>
-                    <button type="button" class="btn btn-sm" id="stMarkEndBtn">Set End</button>
-                    <button type="button" class="btn btn-sm" id="stJumpActiveBtn">${icon('play', 13)} Play Splice #${studioDraft.activeSpliceIdx + 1}</button>
-                    <button type="button" class="btn btn-sm" id="stSplitSpliceBtn">${icon('split', 13)} Split Active x2</button>
-                  </div>
-                </div>`
-              : `<div class="timeline-panel">
-                  <div class="timeline-head">
-                    <span>${icon('image', 13)} Image Reveal: <b>${esc(it.revealMode)}</b></span>
-                    <span>Transition: <b>${esc(it.transitionStyle)}</b></span>
-                  </div>
-                  <p style="margin:0;font-size:12px;color:var(--muted)">Use <b>Top Setup / Bottom</b> framing presets above and attach voice lines in <b>SCRIPT</b>.</p>
-                </div>`
-          }
-        </div>
-
-        <!-- RIGHT INSPECTOR: MODULAR SECTIONS -->
-        <div class="studio-inspector">
-          <div class="studio-sections-nav" role="tablist" aria-label="Studio Inspector Sections">
-            ${secButtons.map((b) => `<button type="button" class="st-sec-btn ${activeSec === b.id ? 'active' : ''}" data-sec="${b.id}">${esc(b.label)}</button>`).join('')}
-          </div>
-
-          <!-- SECTION 1: CLIP -->
-          <div class="st-sec-pane ${activeSec === 'clip' ? '' : 'hidden'}" id="stPaneClip" data-sec-pane="clip">
-            <label class="field" style="margin-bottom:10px">Clip / Episode Entry Title
-              <input id="stTitleInput" type="text" value="${esc(it.title || '')}" placeholder="Give this clip a descriptive title..." />
-            </label>
-            <div class="fields">
-              <label class="field">${isPh ? 'Pinoy Humor Style' : 'Humor Archetype'}
-                <select id="stArchetypeSel">
-                  ${humors.map((h) => `<option value="${esc(h.id)}" ${it.archetype === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}
-                </select>
-              </label>
-              <label class="field">Edit Style
-                <select id="stRevealSel">
-                  ${styles.map((r) => `<option value="${r}" ${it.revealMode === r ? 'selected' : ''}>${r}</option>`).join('')}
-                </select>
-              </label>
-              <label class="field">Target Format
-                <select id="stFormatSel">
-                  ${['both', '9:16', '16:9'].map((f) => `<option value="${f}" ${it.formatTarget === f ? 'selected' : ''}>${f}</option>`).join('')}
-                </select>
-              </label>
-            </div>
-            <div style="margin-top:8px" class="st-tags-host" data-id="${esc(it.id || '')}">
-              ${buildTagsCollectionsBarHtml(it, esc)}
-            </div>
-          </div>
-
-          <!-- SECTION 2: CUT -->
-          <div class="st-sec-pane ${activeSec === 'cut' ? '' : 'hidden'}" id="stPaneCut" data-sec-pane="cut">
-            ${
-              it.mediaType === 'video'
-                ? `<div class="inspector-group splices-section">
-                    <div class="section-head">
-                      <span>${icon('scissors', 13)} Multi-Splice Cut List</span>
-                      <button type="button" id="stAddSpliceBtn" class="btn btn-sm">${icon('plus', 13)} Add Splice</button>
-                    </div>
-                    <div id="stSplicesList" class="splices-list">${spliceRowsHtml}</div>
-                  </div>`
-                : `<div class="empty" style="padding:18px">Image items do not need timeline cutting. Configure <b>CROP</b> framing or <b>SCRIPT</b> lines.</div>`
-            }
-          </div>
-
-          <!-- SECTION 3: CROP -->
-          <div class="st-sec-pane ${activeSec === 'crop' ? '' : 'hidden'}" id="stPaneCrop" data-sec-pane="crop">
-            ${
-              it.mediaType === 'video'
-                ? `<div class="inspector-group cropper-panel" id="stCropBoxPanel">
-                    <div class="section-head" style="margin-bottom:4px;flex-wrap:wrap;gap:6px">
-                      <span>${icon('crop', 13)} Crop Active Splice <b id="stCropSpliceNum">#${studioDraft.activeSpliceIdx + 1}</b></span>
-                      <div style="display:flex;gap:5px;flex-wrap:wrap">
-                        ${userPrefs.lastCrop ? `<button type="button" id="stReuseLastCropBtn" class="btn btn-sm" data-tooltip="Reuse last crop">${icon('rotateCcw', 12)} Reuse Last</button>` : ''}
-                        ${(it.splices || []).length > 1 ? `<button type="button" id="stApplyCropAllBtn" class="btn btn-sm">Apply to All ${(it.splices || []).length}</button>` : ''}
-                      </div>
-                    </div>
-                    <div class="crop-presets">
-                      <button type="button" class="btn btn-sm st-crop-preset" data-top="0" data-bottom="0" data-left="0" data-right="0">Full (0%)</button>
-                      <button type="button" class="btn btn-sm st-crop-preset" data-top="12" data-bottom="16" data-left="0" data-right="0">No TikTok/Reels WM</button>
-                      <button type="button" class="btn btn-sm st-crop-preset" data-top="14" data-bottom="0" data-left="0" data-right="0">Cut Top 14%</button>
-                      <button type="button" class="btn btn-sm st-crop-preset" data-top="0" data-bottom="16" data-left="0" data-right="0">Cut Bottom 16%</button>
-                      <button type="button" class="btn btn-sm st-crop-preset" data-top="0" data-bottom="0" data-left="12" data-right="12">Trim Sides 12%</button>
-                    </div>
-                    <div class="crop-sliders">
-                      ${['top', 'bottom', 'left', 'right'].map((side) => {
-                        const val = normalizeCropObj(it.splices?.[studioDraft.activeSpliceIdx]?.crop)[side];
-                        return `<label class="crop-slider-row">
-                          <span style="display:flex;justify-content:space-between"><span>Trim ${side.toUpperCase()}</span><span class="st-crop-val" data-side="${side}">${val}%</span></span>
-                          <input type="range" class="st-crop-slider" data-side="${side}" min="0" max="42" step="1" value="${val}" />
-                        </label>`;
-                      }).join('')}
-                    </div>
-                  </div>`
-                : `<div class="inspector-group">
-                    <div class="section-head"><span>${icon('crop', 13)} Image Crop &amp; Reveal Framing</span></div>
-                    <div class="fields" style="margin-bottom:0">
-                      <label class="field">Crop Framing
-                        <select id="stCropModeSel">
-                          ${['full', 'top_setup_then_bottom', 'center_punch_zoom', 'blur_pad_9x16'].map((c) => `<option value="${c}" ${it.cropMode === c ? 'selected' : ''}>${c}</option>`).join('')}
-                        </select>
-                      </label>
-                    </div>
-                  </div>`
-            }
-          </div>
-
-          <!-- SECTION 4: AUDIO -->
-          <div class="st-sec-pane ${activeSec === 'audio' ? '' : 'hidden'}" id="stPaneAudio" data-sec-pane="audio">
-            <div class="section-head" style="margin-bottom:10px">
-              <span>${icon('volume2', 13)} Audio Controls</span>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                ${
-                  it.mediaType === 'video'
-                    ? `<button type="button" id="stMuteAllBtn" class="btn btn-sm">${icon('volumeX', 12)} Mute All</button>
-                       <button type="button" id="stUnmuteAllBtn" class="btn btn-sm">${icon('volume2', 12)} Unmute All</button>`
-                    : ''
-                }
-              </div>
-            </div>
-            <div style="margin-bottom:10px">
-              <span class="toggle-pill st-fx-pill ${(it.fxTags || []).includes('mute_original_audio') ? 'active' : ''}" data-tag="mute_original_audio">${icon('volumeX', 12)} Global Mute Original Audio</span>
-            </div>
-            ${
-              it.mediaType === 'video'
-                ? `<div class="action-list">${spAudioRows || '<div class="empty" style="padding:14px">Add a splice in CUT to control per-splice audio.</div>'}</div>`
-                : '<p style="margin:0;font-size:12px;color:var(--muted)">Image items have no source track — add voiceover lines in SCRIPT or hit SFX in the SFX section.</p>'
-            }
-          </div>
-
-          <!-- SECTION 5: FX -->
-          <div class="st-sec-pane ${activeSec === 'fx' ? '' : 'hidden'}" id="stPaneFx" data-sec-pane="fx">
-            <div class="fields">
-              <label class="field">Transition Style
-                <select id="stTransitionSel">
-                  ${TRANSITIONS.map((t) => `<option value="${t}" ${it.transitionStyle === t ? 'selected' : ''}>${t}</option>`).join('')}
-                </select>
-              </label>
-              <label class="field">Caption Style
-                <select id="stCaptionSel">
-                  ${CAPTION_STYLES.map((c) => `<option value="${c}" ${it.captionStyle === c ? 'selected' : ''}>${c}</option>`).join('')}
-                </select>
-              </label>
-              <label class="field">Reaction Cutaway
-                <select id="stCutawaySel">
-                  ${['none', 'elon_stare', 'uncanny_cat', 'stretched_mouth', 'blind_sage', 'bishop_piece'].map((c) => `<option value="${c}" ${it.reactionCutaway === c ? 'selected' : ''}>${c}</option>`).join('')}
-                </select>
-              </label>
-              <label class="field">Cutaway Placement
-                <select id="stCutawayPlaceSel">
-                  ${['after_punchline', 'pip_corner', 'split_screen', 'mid_reaction'].map((p) => `<option value="${p}" ${it.cutawayPlacement === p ? 'selected' : ''}>${p}</option>`).join('')}
-                </select>
-              </label>
-            </div>
-            <div style="margin-bottom:4px">
-              <div class="section-head"><span>${icon('sparkles', 13)} Visual FX &amp; Pacing Flags</span></div>
-              <div class="tag-cloud" id="stFxCloud">
-                ${VISUAL_FX_TAGS.map((t) => `<span class="toggle-pill st-fx-pill ${it.fxTags.includes(t) ? 'active' : ''}" data-tag="${t}">${t}</span>`).join('')}
-              </div>
-            </div>
-          </div>
-
-          <!-- SECTION 6: SFX & DIRECTOR NOTES -->
-          <div class="st-sec-pane ${activeSec === 'sfx' ? '' : 'hidden'}" id="stPaneSfx" data-sec-pane="sfx">
-            <div style="margin-bottom:12px">
-              <div class="section-head"><span>${icon('volume2', 13)} Sound Effects Pack</span></div>
-              <div class="tag-cloud" id="stSfxCloud">
-                ${SFX_TAGS.map((t) => `<span class="toggle-pill st-sfx-pill ${it.sfxTags.includes(t) ? 'active' : ''}" data-tag="${t}">${t}</span>`).join('')}
-              </div>
-            </div>
-            <div class="comment-box" style="margin-bottom:0">
-              <label class="field">Director Notes for Editor
-                <textarea id="stCommentInput" rows="3" placeholder="Tell the editor how to cut, zoom, caption, or react to this clip...">${esc(it.userComment || '')}</textarea>
-              </label>
-              <div class="tag-cloud" style="margin-top:6px">${quickChips}</div>
-            </div>
-          </div>
-
-          <!-- SECTION 7: WATERMARK -->
-          <div class="st-sec-pane ${activeSec === 'watermark' ? '' : 'hidden'}" id="stPaneWatermark" data-sec-pane="watermark">
-            <div class="inspector-group wm-panel" id="stWatermarkPanel">
-              <div class="section-head" style="margin-bottom:4px">
-                <span>${icon('wand', 13)} Watermark Lasso &amp; Blend</span>
-                <div style="display:flex;gap:5px;flex-wrap:wrap">
-                  <button type="button" id="stWmDrawBtn" class="btn btn-sm btn-lasso ${studioDraft.lassoActive ? 'active' : ''}">${icon('wand', 13)} Draw Watermark Lasso</button>
-                  <button type="button" id="stWmClearBtn" class="btn btn-sm">Clear</button>
-                </div>
-              </div>
-              ${
-                it.mediaType === 'video'
-                  ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)">
-                      <span>Apply lasso to:</span>
-                      <div class="seg-group">
-                        <button type="button" class="seg-btn st-wm-scope ${studioDraft.wmScope !== 'splice' ? 'active' : ''}" data-scope="whole">${icon('film', 12)} Whole Clip</button>
-                        <button type="button" class="seg-btn st-wm-scope ${studioDraft.wmScope === 'splice' ? 'active' : ''}" data-scope="splice">${icon('scissors', 12)} Active Splice #${studioDraft.activeSpliceIdx + 1}</button>
-                      </div>
-                    </div>`
-                  : ''
-              }
-              <div id="stWmList" class="wm-list">${buildWatermarksListHtml()}</div>
-            </div>
-          </div>
-
-          <!-- SECTION 8: SCRIPT -->
-          <div class="st-sec-pane ${activeSec === 'script' ? '' : 'hidden'}" id="stPaneScript" data-sec-pane="script">
-            <div class="section-head">
-              <span>${icon('mic', 13)} Dialogue, Narration &amp; TTS Lines</span>
-              <div style="display:flex;gap:6px">
-                <button type="button" id="stAutoLineBtn" class="btn btn-sm">${icon('sparkles', 13)} Auto Hook</button>
-                <button type="button" id="stAddLineBtn" class="btn btn-sm">${icon('plus', 13)} Add Line</button>
-              </div>
-            </div>
-            <div id="stLinesList" class="lines">${linesHtml}</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="studio-footer">
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-sm" id="stBackBtn">${icon('arrowLeft', 13)} Back to ${esc(studioDraft.sourceKind === 'new_link' ? 'Queue' : studioDraft.sourceKind)}</button>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${studioDraft.sourceKind !== 'approved' ? `<button type="button" class="btn btn-sm" id="stSaveQueueBtn">${studioDraft.sourceKind === 'new_link' ? `${icon('plus', 13)} Send to Queue` : `${icon('save', 13)} Save In Queue`}</button>` : ''}
-          ${studioDraft.sourceKind !== 'declined' ? `<button type="button" class="btn btn-decline btn-sm" id="stDeclineBtn">${icon('x', 13)} Decline</button>` : `<button type="button" class="btn btn-sm" id="stSaveDeclinedBtn">${icon('save', 13)} Save Declined</button>`}
-          ${studioDraft.sourceKind === 'approved' ? `<button type="button" class="btn btn-approve" id="stSaveApprovedBtn">${icon('check', 14)} Save Episode Edits</button>` : `<button type="button" class="btn btn-approve" id="stApproveBtn">${icon('check', 14)} Approve to Ep ${currentTrack().activeEpisode?.number || 1}</button>`}
-        </div>
-      </div>
-    </div>`;
+  return renderUnifiedStudioView({
+    it,
+    studioDraft,
+    isPh,
+    humors,
+    styles,
+    transitions: TRANSITIONS,
+    captionStyles: CAPTION_STYLES,
+    visualFxTags: VISUAL_FX_TAGS,
+    sfxTags: SFX_TAGS,
+    presets: PRESETS,
+    quickComments: isPh ? QUICK_COMMENTS_PH : QUICK_COMMENTS_EN,
+    activeEpNumber: track.activeEpisode?.number || getNextEpNumClient(track),
+    activeEpisode: track.activeEpisode || null,
+    isFav: it.id ? isItemFavorite(it.id) : false,
+    focusMode: studioFocusMode,
+    selectedSpliceIndices: studioSelectedSplices,
+    openAccordions: studioOpenAccordions,
+    lastCrop: userPrefs.lastCrop || null,
+    navIdx,
+    navTotal: listForNav.length,
+    formatTimeSec,
+    formatClock,
+    computeTotalCutSeconds,
+    normalizeCropObj,
+    spliceHasCrop,
+    renderPlayerHtml,
+    buildStudioTimelineBlocksHtml,
+    buildStudioTimelinePillsHtml,
+    buildCropOverlayHtml,
+    buildWatermarksStageHtml,
+    buildWatermarksListHtml,
+    buildTagsCollectionsBarHtml,
+    esc,
+  });
 }
 
 function syncStudioDraftFromDom() {
@@ -1945,10 +1658,32 @@ function syncStudioDraftFromDom() {
   const placeEl = document.getElementById('stCutawayPlaceSel');
   if (placeEl) it.cutawayPlacement = placeEl.value;
   const comEl = document.getElementById('stCommentInput');
-  if (comEl) it.userComment = comEl.value.trim();
+  if (comEl) {
+    const noteText = comEl.value.trim().slice(0, 500);
+    it.userComment = noteText;
+    const now = new Date().toISOString();
+    it.editingNote = {
+      text: noteText,
+      scope: 'clip',
+      clipId: it.id || '',
+      episodeId: currentTrack().activeEpisode?.id || '',
+      createdAt: it.editingNote?.createdAt || now,
+      updatedAt: now,
+    };
+  }
   const splicesList = document.getElementById('stSplicesList');
-  if (splicesList && it.mediaType === 'video') {
-    it.splices = readSplicesFrom(splicesList);
+  if (splicesList && it.mediaType === 'video' && Array.isArray(it.splices)) {
+    splicesList.querySelectorAll('.studio-splice-row').forEach((row) => {
+      const idx = Number(row.dataset.spIdx ?? studioDraft.activeSpliceIdx ?? 0);
+      const cur = it.splices[idx];
+      if (!cur) return;
+      const start = parseTimeSec(row.querySelector('.sp-start')?.value);
+      const rawEnd = parseTimeSec(row.querySelector('.sp-end')?.value);
+      cur.start = start;
+      cur.end = Math.max(start + 1, rawEnd);
+      cur.role = row.querySelector('.sp-role')?.value || cur.role || 'main';
+      cur.note = row.querySelector('.sp-note')?.value.trim() || '';
+    });
     if (it.splices.length) {
       it.clipStart = it.splices[0].start;
       it.clipEnd = it.splices[0].end;
@@ -2467,12 +2202,14 @@ function buildApprovedMarkdownBrief(items) {
         .map((l) => `  - [${l.preset}] (${l.targetSplice || 'all'}): ${l.text}`)
         .join('\n');
       const wmCount = (it.watermarks || []).length + (it.splices || []).reduce((a, s) => a + (s.watermarks?.length || 0), 0);
+      const attachedNote = it.attachedAudio ? `${it.attachedAudio.voiceName} (${it.attachedAudio.durationSec}s)` : '';
       return [
         `## ${idx + 1}. ${it.title || 'Untitled'} (${it.platform} · ${it.mediaType})`,
         `- Format: ${it.formatTarget || 'both'} | Style: ${it.revealMode || 'auto'} | Cutaway: ${it.reactionCutaway || 'none'}`,
         it.sourceUrl ? `- Source: ${it.sourceUrl}` : '',
         wmCount ? `- Watermark masks: ${wmCount}` : '',
-        it.userComment ? `- Notes: ${it.userComment}` : '',
+        attachedNote ? `- Narration Audio: ${attachedNote} — "${(it.attachedAudio.script || '').slice(0, 80)}"` : '',
+        (it.editingNote?.text || it.userComment) ? `- Notes: ${it.editingNote?.text || it.userComment}` : '',
         splices ? `- Splices:\n${splices}` : '',
         lines ? `- Voice Lines:\n${lines}` : '',
       ]
@@ -2487,7 +2224,7 @@ function renderBatchBar() {
   const bar = document.getElementById('batchBar');
   if (!bar) return;
   const ids = [...selectedIds];
-  if (!ids.length || ['home', 'studio', 'review', 'episodes', 'humors'].includes(activeTab)) {
+  if (!ids.length || ['home', 'studio', 'audiolab', 'review', 'episodes', 'humors'].includes(activeTab)) {
     bar.classList.add('hidden');
     bar.innerHTML = '';
     return;
@@ -2506,17 +2243,224 @@ function renderBatchBar() {
   `;
 }
 
+function getAudioLabAssets() {
+  return state.workspace?.audioLab?.assets || [];
+}
+
+function getAudioLabPronunciations() {
+  return state.workspace?.audioLab?.pronunciations || [];
+}
+
+function renderAudioLabTab() {
+  return renderAudioLabView({
+    voices: audioEngine.getVoices(),
+    draft: audioLabDraft,
+    assets: getAudioLabAssets(),
+    pronunciations: getAudioLabPronunciations(),
+    libQuery: audioLabLibQuery,
+    generating: audioLabGenerating,
+    progress: audioLabProgress,
+    genError: audioLabError,
+    errorDetailsOpen: audioLabErrDetailsOpen,
+    samplePlayingId: audioLabSamplePlayingId,
+    studioReturnContext: audioLabReturnContext,
+    estDuration: audioEngine.estimateDuration(audioLabDraft.script || ''),
+    esc,
+  });
+}
+
+async function persistAudioAssetToWorkspace(asset) {
+  if (!asset?.id) return null;
+  if (!state.workspace) state.workspace = { favorites: [], presets: [], activity: [], episodeSnapshots: {}, audioLab: { assets: [], pronunciations: [] } };
+  if (!state.workspace.audioLab) state.workspace.audioLab = { assets: [], pronunciations: [] };
+  const list = state.workspace.audioLab.assets || [];
+  const idx = list.findIndex((x) => x.id === asset.id);
+  if (idx >= 0) list[idx] = asset;
+  else state.workspace.audioLab.assets = [asset, ...list];
+  updateTabCounts();
+  return callWorkspaceApi({ action: 'save_audio_asset', asset }, true);
+}
+
+async function runAudioLabGeneration() {
+  if (audioLabGenerating) return;
+  const script = String(document.getElementById('alScriptInput')?.value ?? audioLabDraft.script ?? '').trim();
+  const title = String(document.getElementById('alTitleInput')?.value ?? audioLabDraft.title ?? '').trim();
+  audioLabDraft.script = script;
+  if (title) audioLabDraft.title = title;
+
+  if (!script) {
+    showToast('Write a script before generating voiceover.');
+    document.getElementById('alScriptInput')?.focus();
+    return;
+  }
+
+  audioLabGenerating = true;
+  audioLabError = null;
+  audioLabErrDetailsOpen = false;
+  audioLabProgress = { phase: 'starting', pct: 6, message: `Preparing ${audioEngine.getVoice(audioLabDraft.voiceId).name}...` };
+  audioLabAbortController = new AbortController();
+  render();
+
+  try {
+    const res = await audioEngine.generate({
+      script,
+      voiceId: audioLabDraft.voiceId,
+      pronunciations: getAudioLabPronunciations(),
+      signal: audioLabAbortController.signal,
+      onProgress: (p) => {
+        audioLabProgress = p;
+        const txt = document.querySelector('#audioLabShell .al-progress-row span:first-child');
+        const fill = document.querySelector('#audioLabShell .al-progress-fill');
+        const pctEl = document.querySelector('#audioLabShell .al-progress-row .mono-num');
+        if (txt) txt.innerHTML = `${icon('loader', 14, 'mh-spin')} ${esc(p.message)}`;
+        if (fill) fill.style.width = `${Number(p.pct || 15)}%`;
+        if (pctEl) pctEl.textContent = p.pct ? `${p.pct}%` : '';
+      },
+    });
+
+    if (!audioLabDraft.id) audioLabDraft.id = `aud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+    if (!audioLabDraft.title) {
+      audioLabDraft.title = script.split(/\s+/).slice(0, 5).join(' ').slice(0, 46) || `${res.voiceName} Take`;
+    }
+
+    const prevVersions = Array.isArray(audioLabDraft.versions) ? audioLabDraft.versions : [];
+    const nextVer = prevVersions.length ? Math.max(...prevVersions.map((v) => Number(v.version || 0))) + 1 : 1;
+    const blobKey = `${audioLabDraft.id}_v${nextVer}`;
+    if (res.blob) await saveAudioBlob(blobKey, res.blob);
+
+    const newTake = {
+      version: nextVer,
+      voiceId: res.voiceId,
+      voiceName: res.voiceName,
+      engine: res.engine,
+      script: res.script,
+      durationSec: res.durationSec,
+      blobKey: res.isDeviceSpeech ? '' : blobKey,
+      waveformPeaks: res.waveformPeaks || [],
+      createdAt: new Date().toISOString(),
+    };
+
+    audioLabDraft.versions = [newTake, ...prevVersions].slice(0, 20);
+    audioLabDraft.activeVersion = nextVer;
+    audioLabDraft.voiceName = res.voiceName;
+    audioLabDraft.engine = res.engine;
+    audioLabDraft.durationSec = res.durationSec;
+    audioLabDraft.dirty = false;
+    audioLabDraft.updatedAt = newTake.createdAt;
+    audioLabDraft.createdAt = audioLabDraft.createdAt || newTake.createdAt;
+
+    saveLocalAudioDraft(audioLabDraft);
+    enqueueSync(() => persistAudioAssetToWorkspace({ ...audioLabDraft }));
+    showToast(`Generated Version ${nextVer} (${res.voiceName})`);
+  } catch (err) {
+    audioLabError = {
+      code: err?.code || 'ENGINE_LOAD_FAILED',
+      userMessage: err?.userMessage || 'Voice generation failed.',
+      canUseFallbackEngine: err?.canUseFallbackEngine !== false,
+      technical: err?.technical || err?.message || String(err),
+    };
+  } finally {
+    audioLabGenerating = false;
+    audioLabAbortController = null;
+    audioLabProgress = null;
+    render();
+  }
+}
+
+async function attachAudioToStudio(assetObj, verNum = null) {
+  ensureStudioDraft();
+  const versions = Array.isArray(assetObj?.versions) ? assetObj.versions : [];
+  const take =
+    (verNum ? versions.find((v) => Number(v.version) === Number(verNum)) : null) ||
+    versions.find((v) => Number(v.version) === Number(assetObj.activeVersion)) ||
+    versions[0] ||
+    null;
+
+  const attached = {
+    audioId: assetObj.id || `aud_${Date.now().toString(36)}`,
+    version: Number(take?.version || assetObj.activeVersion || 1),
+    title: assetObj.title || take?.voiceName || 'Narration',
+    script: take?.script || assetObj.script || '',
+    voiceId: take?.voiceId || assetObj.voiceId || 'filipino_male',
+    voiceName: take?.voiceName || assetObj.voiceName || 'Filipino Male',
+    engine: take?.engine || assetObj.engine || 'transformers-mms-tgl',
+    durationSec: Number(take?.durationSec || assetObj.durationSec || 0),
+    blobKey: take?.blobKey || '',
+    waveformPeaks: take?.waveformPeaks || [],
+    attachedAt: new Date().toISOString(),
+  };
+
+  studioDraft.item.attachedAudio = attached;
+  studioDraft.dirty = true;
+  studioOpenAccordions.add('voice');
+  audioLabReturnContext = null;
+
+  // Save directly into item record if item already exists in an archive/queue
+  if (studioDraft.originalId && ['approved', 'queue', 'declined'].includes(studioDraft.sourceKind)) {
+    const id = studioDraft.originalId;
+    const actionMap = { approved: 'update_approved', queue: 'update_queue', declined: 'update_declined' };
+    if (studioDraft.sourceKind === 'approved') {
+      const list = modeApproved();
+      const idx = list.findIndex((x) => x.id === id);
+      if (idx >= 0) list[idx] = { ...list[idx], attachedAudio: attached };
+    }
+    enqueueSync(() =>
+      fetch('/api/decide', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: actionMap[studioDraft.sourceKind], langMode, updates: { attachedAudio: attached }, itemSnapshot: studioDraft.item }),
+      })
+    );
+    studioDraft.dirty = false;
+  }
+
+  switchTab('studio');
+  showToast(`Attached ${attached.voiceName} (v${attached.version}) to Studio`);
+}
+
+function openStudioAudioPickerModal() {
+  const modal = document.getElementById('audioPickerModal');
+  const listEl = document.getElementById('audioPickerList');
+  if (!modal || !listEl) return;
+  const assets = getAudioLabAssets();
+  if (!assets.length) {
+    listEl.innerHTML = renderEmptyStateHtml({
+      iconName: 'audioLines',
+      title: 'No Saved Audio Yet',
+      subtitle: 'Create a voiceover in Audio Lab to attach it directly to Studio clips.',
+    });
+  } else {
+    listEl.innerHTML = assets
+      .map((a) => {
+        const ver = (a.versions || []).find((v) => Number(v.version) === Number(a.activeVersion)) || (a.versions || [])[0];
+        return `
+          <div class="preexport-row">
+            <div style="min-width:0;flex:1">
+              <div><b>${esc(a.title || 'Untitled Audio')}</b></div>
+              <div style="font-size:11.5px;color:var(--muted)">${esc(a.voiceName || 'Filipino Male')} · ${Math.round((ver?.durationSec || a.durationSec || 0) * 10) / 10}s · v${ver?.version || a.activeVersion || 1}</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm apick-attach-btn" data-asset-id="${esc(a.id)}">Use in Clip</button>
+          </div>`;
+      })
+      .join('');
+  }
+  closeMobileSidebar();
+  modal.classList.remove('hidden');
+  syncOverlayBodyState();
+}
+
 function render() {
   document.body.classList.toggle('studio-focus', activeTab === 'studio' && studioFocusMode);
   const navTab = activeTab === 'review' ? 'queue' : activeTab;
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navTab));
-  const mobMap = { home: 'home', queue: 'queue', review: 'queue', approved: 'approved', studio: 'studio', favorites: 'favorites', library: 'favorites', episodes: 'episodes' };
+  const mobMap = { home: 'home', queue: 'queue', review: 'queue', approved: 'approved', studio: 'studio', audiolab: 'studio', favorites: 'favorites', library: 'favorites', episodes: 'episodes' };
   document.querySelectorAll('.mob-nav-btn[data-mob-tab]').forEach((b) => b.classList.toggle('active', b.dataset.mobTab === (mobMap[activeTab] || activeTab)));
   const hero = document.getElementById('heroConsole');
   hero.classList.toggle('hidden', activeTab !== 'queue');
   renderBatchBar();
 
   const el = document.getElementById('content');
+  bindAudioPlayerEvents(el);
   if (activeTab === 'home') {
     const track = currentTrack();
     const queue = modeQueue();
@@ -2542,6 +2486,10 @@ function render() {
   if (activeTab === 'studio') {
     el.innerHTML = renderStudioTab();
     attachVideoClockIfAvailable();
+    return;
+  }
+  if (activeTab === 'audiolab') {
+    el.innerHTML = renderAudioLabTab();
     return;
   }
   if (activeTab === 'review') {
@@ -3023,6 +2971,126 @@ document.getElementById('content').addEventListener('click', async (e) => {
       studioDraft.subtab = targetSec;
       document.querySelectorAll('#studioShell .st-sec-btn').forEach((b) => b.classList.toggle('active', b.dataset.sec === targetSec));
       document.querySelectorAll('#studioShell .st-sec-pane').forEach((p) => p.classList.toggle('hidden', p.dataset.secPane !== targetSec));
+      return;
+    }
+
+    if (e.target.closest('.insp-acc-head')) {
+      const acc = e.target.closest('.insp-acc');
+      const key = acc?.dataset?.acc;
+      const body = acc?.querySelector('.insp-acc-body');
+      const btn = acc?.querySelector('.insp-acc-head');
+      if (key && body) {
+        const isOpen = body.classList.toggle('hidden') === false;
+        acc.classList.toggle('open', isOpen);
+        btn?.setAttribute('aria-expanded', String(isOpen));
+        if (isOpen) studioOpenAccordions.add(key);
+        else studioOpenAccordions.delete(key);
+      }
+      return;
+    }
+
+    const seqItem = e.target.closest('.seq-item');
+    if (seqItem && !e.target.classList.contains('seq-chk')) {
+      syncStudioDraftFromDom();
+      studioDraft.activeSpliceIdx = Number(seqItem.dataset.spIdx || 0);
+      render();
+      return;
+    }
+
+    if (e.target.id === 'stSeqSelectAllBtn') {
+      const count = (it.splices || []).length;
+      if (studioSelectedSplices.size === count) studioSelectedSplices.clear();
+      else {
+        for (let i = 0; i < count; i++) studioSelectedSplices.add(i);
+      }
+      render();
+      return;
+    }
+    if (e.target.id === 'stBulkClearBtn') {
+      studioSelectedSplices.clear();
+      render();
+      return;
+    }
+    if (e.target.id === 'stBulkCropPresetBtn') {
+      syncStudioDraftFromDom();
+      for (const idx of studioSelectedSplices) {
+        if (it.splices?.[idx]) it.splices[idx].crop = { top: 12, bottom: 16, left: 0, right: 0 };
+      }
+      studioDraft.dirty = true;
+      render();
+      showToast(`Applied No-WM crop to ${studioSelectedSplices.size} clip(s)`);
+      return;
+    }
+    if (e.target.id === 'stBulkMuteBtn' || e.target.id === 'stBulkUnmuteBtn') {
+      syncStudioDraftFromDom();
+      const m = e.target.id === 'stBulkMuteBtn';
+      for (const idx of studioSelectedSplices) {
+        if (it.splices?.[idx]) it.splices[idx].muteAudio = m;
+      }
+      studioDraft.dirty = true;
+      render();
+      showToast(`${m ? 'Muted' : 'Unmuted'} ${studioSelectedSplices.size} selected clip(s)`);
+      return;
+    }
+
+    if (e.target.closest('.st-open-audiolab-btn')) {
+      syncStudioDraftFromDom();
+      audioLabReturnContext = {
+        clipTitle: it.title || 'Active Studio Clip',
+        originalId: studioDraft.originalId,
+        sourceKind: studioDraft.sourceKind,
+      };
+      if (it.attachedAudio?.audioId) {
+        const saved = getAudioLabAssets().find((a) => a.id === it.attachedAudio.audioId);
+        if (saved) audioLabDraft = JSON.parse(JSON.stringify(saved));
+      }
+      switchTab('audiolab');
+      return;
+    }
+    if (e.target.closest('.st-browse-audio-btn')) {
+      syncStudioDraftFromDom();
+      openStudioAudioPickerModal();
+      return;
+    }
+    if (e.target.id === 'stDetachAudioBtn') {
+      it.attachedAudio = null;
+      studioDraft.dirty = true;
+      render();
+      showToast('Detached narration track');
+      return;
+    }
+
+    if (e.target.id === 'stSaveNoteBtn') {
+      syncStudioDraftFromDom();
+      studioDraft.dirty = true;
+      if (studioDraft.originalId && ['approved', 'queue', 'declined'].includes(studioDraft.sourceKind)) {
+        const actionMap = { approved: 'update_approved', queue: 'update_queue', declined: 'update_declined' };
+        const id = studioDraft.originalId;
+        const notePatch = { userComment: it.userComment, editingNote: it.editingNote };
+        if (studioDraft.sourceKind === 'approved') {
+          const list = modeApproved();
+          const idx = list.findIndex((x) => x.id === id);
+          if (idx >= 0) Object.assign(list[idx], notePatch);
+        }
+        enqueueSync(() =>
+          fetch('/api/decide', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, action: actionMap[studioDraft.sourceKind], langMode, updates: notePatch, itemSnapshot: it }),
+          })
+        );
+        studioDraft.dirty = false;
+      }
+      render();
+      showToast('Saved clip editing note');
+      return;
+    }
+    if (e.target.id === 'stSaveEpNoteBtn') {
+      const note = document.getElementById('stEpNoteInput')?.value.trim() || '';
+      enqueueSync(async () => {
+        await callEpisodesApi({ action: 'update_episode_note', note });
+      });
+      showToast('Saved episode direction note');
       return;
     }
 
@@ -3714,6 +3782,10 @@ document.getElementById('content').addEventListener('click', async (e) => {
     switchTab('studio');
     return;
   }
+  if (e.target.id === 'dashQuickAudioLab') {
+    switchTab('audiolab');
+    return;
+  }
   if (e.target.id === 'dashQuickLibrary') {
     librarySubview = 'search';
     switchTab('library');
@@ -3989,6 +4061,196 @@ document.getElementById('content').addEventListener('click', async (e) => {
           body: JSON.stringify({ id, action: 'decline', langMode: currentMode, itemSnapshot: snap }),
         })
       );
+      return;
+    }
+  }
+
+  // -------- AUDIO LAB INTERACTIONS --------
+  if (e.target.closest('#audioLabShell')) {
+    const syncAlInputs = () => {
+      const tEl = document.getElementById('alTitleInput');
+      const sEl = document.getElementById('alScriptInput');
+      if (tEl) audioLabDraft.title = tEl.value.trim();
+      if (sEl) audioLabDraft.script = sEl.value;
+      saveLocalAudioDraft(audioLabDraft);
+    };
+
+    if (e.target.id === 'alBackToStudioBtn') {
+      syncAlInputs();
+      audioLabReturnContext = null;
+      switchTab('studio');
+      return;
+    }
+    if (e.target.id === 'alNewProjectBtn') {
+      globalAudioController.stopAll();
+      audioLabDraft = { id: '', title: '', script: '', voiceId: audioLabDraft.voiceId || 'filipino_male', activeVersion: 0, versions: [], dirty: false };
+      audioLabError = null;
+      saveLocalAudioDraft(audioLabDraft);
+      render();
+      return;
+    }
+    if (e.target.classList.contains('al-play-sample-btn')) {
+      const vid = e.target.dataset.voiceId;
+      if (audioLabSamplePlayingId === vid) {
+        audioEngine.cancel();
+        audioLabSamplePlayingId = '';
+        render();
+        return;
+      }
+      audioLabSamplePlayingId = vid;
+      render();
+      await audioEngine.playSample(vid, {
+        onDone: () => {
+          if (audioLabSamplePlayingId === vid) {
+            audioLabSamplePlayingId = '';
+            if (activeTab === 'audiolab') render();
+          }
+        },
+      });
+      return;
+    }
+    const voiceCard = e.target.closest('.al-voice-card');
+    if (voiceCard && !e.target.closest('.al-play-sample-btn')) {
+      syncAlInputs();
+      audioLabDraft.voiceId = voiceCard.dataset.voiceId || 'filipino_male';
+      audioLabError = null;
+      saveLocalAudioDraft(audioLabDraft);
+      render();
+      return;
+    }
+    if (e.target.classList.contains('al-quick-script')) {
+      const txt = e.target.dataset.text || '';
+      audioLabDraft.script = txt;
+      const box = document.getElementById('alScriptInput');
+      if (box) box.value = txt;
+      saveLocalAudioDraft(audioLabDraft);
+      render();
+      return;
+    }
+    if (e.target.id === 'alTogglePronBtn') {
+      document.getElementById('alPronDrawer')?.classList.toggle('hidden');
+      return;
+    }
+    if (e.target.id === 'alAddPronBtn') {
+      const wEl = document.getElementById('alPronWordInput');
+      const sEl = document.getElementById('alPronSpokenInput');
+      const w = (wEl?.value || '').trim();
+      const sp = (sEl?.value || '').trim();
+      if (!w || !sp) return showToast('Enter both word and phonetic spelling.');
+      const next = [...getAudioLabPronunciations().filter((x) => x.word.toLowerCase() !== w.toLowerCase()), { word: w, spoken: sp }];
+      if (!state.workspace.audioLab) state.workspace.audioLab = { assets: [], pronunciations: [] };
+      state.workspace.audioLab.pronunciations = next;
+      if (wEl) wEl.value = '';
+      if (sEl) sEl.value = '';
+      enqueueSync(() => callWorkspaceApi({ action: 'save_pronunciations', pronunciations: next }, true));
+      render();
+      showToast(`Added pronunciation: ${w} -> ${sp}`);
+      return;
+    }
+    if (e.target.closest('.al-pron-del')) {
+      const idx = Number(e.target.closest('.al-pron-del').dataset.idx);
+      const next = getAudioLabPronunciations().filter((_, i) => i !== idx);
+      state.workspace.audioLab.pronunciations = next;
+      enqueueSync(() => callWorkspaceApi({ action: 'save_pronunciations', pronunciations: next }, true));
+      render();
+      return;
+    }
+    if (e.target.id === 'alGenerateBtn' || e.target.id === 'alRetryGenBtn') {
+      syncAlInputs();
+      await runAudioLabGeneration();
+      return;
+    }
+    if (e.target.id === 'alCancelGenBtn') {
+      audioLabAbortController?.abort();
+      audioEngine.cancel();
+      return;
+    }
+    if (e.target.id === 'alSwitchFallbackBtn') {
+      syncAlInputs();
+      audioLabDraft.voiceId = 'web_speech_fil';
+      audioLabError = null;
+      saveLocalAudioDraft(audioLabDraft);
+      await runAudioLabGeneration();
+      return;
+    }
+    if (e.target.id === 'alToggleErrDetailsBtn') {
+      audioLabErrDetailsOpen = !audioLabErrDetailsOpen;
+      render();
+      return;
+    }
+    if (e.target.id === 'alSaveAssetBtn') {
+      syncAlInputs();
+      if (!audioLabDraft.id) audioLabDraft.id = `aud_${Date.now().toString(36)}`;
+      if (!audioLabDraft.title) audioLabDraft.title = (audioLabDraft.script || '').split(/\s+/).slice(0, 5).join(' ') || 'Voiceover';
+      saveLocalAudioDraft(audioLabDraft);
+      await persistAudioAssetToWorkspace({ ...audioLabDraft });
+      showToast(`Saved "${audioLabDraft.title}" to Audio Library`);
+      render();
+      return;
+    }
+    if (e.target.closest('.al-use-in-studio')) {
+      syncAlInputs();
+      await attachAudioToStudio(audioLabDraft, audioLabDraft.activeVersion);
+      return;
+    }
+    if (e.target.classList.contains('al-ver-use')) {
+      const vNum = Number(e.target.dataset.ver);
+      const take = (audioLabDraft.versions || []).find((x) => Number(x.version) === vNum);
+      if (take) {
+        audioLabDraft.activeVersion = vNum;
+        audioLabDraft.voiceId = take.voiceId || audioLabDraft.voiceId;
+        audioLabDraft.voiceName = take.voiceName;
+        audioLabDraft.durationSec = take.durationSec;
+        saveLocalAudioDraft(audioLabDraft);
+        render();
+      }
+      return;
+    }
+    if (e.target.classList.contains('al-ver-play')) {
+      const vNum = Number(e.target.dataset.ver);
+      const take = (audioLabDraft.versions || []).find((x) => Number(x.version) === vNum);
+      if (take) {
+        audioLabDraft.activeVersion = vNum;
+        saveLocalAudioDraft(audioLabDraft);
+        render();
+        setTimeout(() => {
+          const mainPl = document.querySelector('#audioLabShell [data-audio-player]');
+          if (mainPl) globalAudioController.togglePlay(mainPl);
+        }, 30);
+      }
+      return;
+    }
+    const assetRow = e.target.closest('.al-asset-row');
+    if (assetRow) {
+      const aid = assetRow.dataset.assetId;
+      const found = getAudioLabAssets().find((a) => a.id === aid);
+      if (!found) return;
+      if (e.target.closest('.al-asset-del')) {
+        const snap = JSON.parse(JSON.stringify(found));
+        state.workspace.audioLab.assets = getAudioLabAssets().filter((a) => a.id !== aid);
+        if (audioLabDraft.id === aid) {
+          audioLabDraft = { id: '', title: '', script: '', voiceId: 'filipino_male', activeVersion: 0, versions: [], dirty: false };
+          saveLocalAudioDraft(audioLabDraft);
+        }
+        updateTabCounts();
+        render();
+        showToast(`Deleted "${snap.title || 'audio'}"`, {
+          onUndo: async () => {
+            await persistAudioAssetToWorkspace(snap);
+            render();
+          },
+        });
+        enqueueSync(() => callWorkspaceApi({ action: 'delete_audio_asset', id: aid }, true));
+        return;
+      }
+      if (e.target.closest('.al-asset-studio')) {
+        await attachAudioToStudio(found);
+        return;
+      }
+      audioLabDraft = JSON.parse(JSON.stringify(found));
+      audioLabError = null;
+      saveLocalAudioDraft(audioLabDraft);
+      render();
       return;
     }
   }
@@ -4546,7 +4808,7 @@ document.getElementById('content').addEventListener('click', (e) => {
   if (e.target.id === 'stCropPreviewTrimBtn') {
     studioDraft.cropPreviewTrim = !studioDraft.cropPreviewTrim;
     e.target.classList.toggle('btn-primary', studioDraft.cropPreviewTrim);
-    e.target.innerHTML = `${icon('crop', 13)} ${studioDraft.cropPreviewTrim ? 'Cropped View On' : 'Preview Crop'}`;
+    e.target.innerHTML = `${icon('crop', 13)} ${studioDraft.cropPreviewTrim ? 'Cropped' : 'Crop View'}`;
     updateStudioCropUi();
     return;
   }
@@ -5178,7 +5440,8 @@ function getCommandPaletteActions() {
     { id: 'approved', iconName: 'layers', title: `Continue Current Episode (${modeApproved().length})`, hint: 'Open Approved pack & episode health', kbd: '', run: () => switchTab('approved') },
     { id: 'save-ep', iconName: 'save', title: 'Save Current Episode', hint: 'Persist active episode archive', kbd: '', run: () => document.getElementById('saveEpisodeBtn')?.click() },
     { id: 'new-ep', iconName: 'plus', title: 'Start New Episode', hint: 'Runs save checker automatically', kbd: '', run: () => requestStartNewEpisode('topbar') },
-    { id: 'studio', iconName: 'sliders', title: 'Open Studio Editor', hint: 'Full visual cropper, timeline & lasso', kbd: 'S', run: () => switchTab('studio') },
+    { id: 'studio', iconName: 'sliders', title: 'Open Studio Editor', hint: 'Unified clip sequence, canvas, timeline & inspector', kbd: 'S', run: () => switchTab('studio') },
+    { id: 'audiolab', iconName: 'audioLines', title: 'Open Audio Lab', hint: 'Standalone Filipino & English voice generator & library', kbd: '', run: () => switchTab('audiolab') },
     { id: 'focus', iconName: 'maximize', title: 'Toggle Studio Focus Mode', hint: 'Hide secondary navigation during editing', kbd: '', run: () => { studioFocusMode = !studioFocusMode; switchTab('studio'); } },
     { id: 'favs', iconName: 'star', title: 'Open Starred Favorites', hint: 'Browse saved clips not yet in an episode', kbd: '', run: () => switchTab('favorites') },
     { id: 'lib', iconName: 'library', title: 'Search Entire Library', hint: 'Search across Queue, Episodes, Favorites & Declined', kbd: '', run: () => { librarySubview = 'search'; switchTab('library'); setTimeout(() => document.getElementById('libQueryInput')?.focus(), 50); } },
@@ -5508,6 +5771,25 @@ function applyAndRunPreset(presetId) {
   });
 
   document.getElementById('content').addEventListener('change', (e) => {
+    if (e.target.classList.contains('seq-chk')) {
+      const idx = Number(e.target.dataset.spIdx);
+      if (e.target.checked) studioSelectedSplices.add(idx);
+      else studioSelectedSplices.delete(idx);
+      render();
+      return;
+    }
+    if (e.target.id === 'stBulkRoleSel' && studioDraft) {
+      const role = e.target.value;
+      if (!role) return;
+      syncStudioDraftFromDom();
+      for (const idx of studioSelectedSplices) {
+        if (studioDraft.item.splices?.[idx]) studioDraft.item.splices[idx].role = role;
+      }
+      studioDraft.dirty = true;
+      render();
+      showToast(`Set role "${role}" on ${studioSelectedSplices.size} clip(s)`);
+      return;
+    }
     if (e.target.classList.contains('card-select-chk')) {
       const cid = e.target.dataset.id;
       if (cid) {
@@ -5530,6 +5812,38 @@ function applyAndRunPreset(presetId) {
   });
 
   document.getElementById('content').addEventListener('input', (e) => {
+    if (e.target.id === 'stCommentInput') {
+      const len = Math.min(500, e.target.value.length);
+      const cntEl = document.getElementById('stNoteCount');
+      if (cntEl) cntEl.textContent = `${len} / 500`;
+      if (studioDraft) {
+        studioDraft.item.userComment = e.target.value.trim().slice(0, 500);
+        studioDraft.dirty = true;
+        document.getElementById('stUnsavedPill')?.classList.remove('hidden');
+      }
+      return;
+    }
+    if (e.target.id === 'alTitleInput') {
+      audioLabDraft.title = e.target.value;
+      saveLocalAudioDraft(audioLabDraft);
+      return;
+    }
+    if (e.target.id === 'alScriptInput') {
+      audioLabDraft.script = e.target.value;
+      saveLocalAudioDraft(audioLabDraft);
+      const stats = document.querySelector('#audioLabShell .al-meta-stats');
+      if (stats) {
+        const est = audioEngine.estimateDuration(audioLabDraft.script);
+        stats.innerHTML = `Characters: <b>${audioLabDraft.script.length}</b> · Est. <b>${Math.floor(est / 60).toString().padStart(2, '0')}:${Math.floor(est % 60).toString().padStart(2, '0')}.${Math.floor((est % 1) * 10)}</b>`;
+      }
+      return;
+    }
+    if (e.target.id === 'alLibSearchInput') {
+      audioLabLibQuery = e.target.value;
+      render();
+      setTimeout(() => document.getElementById('alLibSearchInput')?.focus(), 0);
+      return;
+    }
     if (e.target.id === 'listFilterInput') {
       listFilterQuery = e.target.value;
       const wrap = document.getElementById('cardsListWrap');
@@ -5714,6 +6028,26 @@ function applyAndRunPreset(presetId) {
     }
   });
 
+  // Audio Picker Modal for Studio
+  const apModal = document.getElementById('audioPickerModal');
+  document.getElementById('audioPickerCloseBtn')?.addEventListener('click', () => { apModal?.classList.add('hidden'); syncOverlayBodyState(); });
+  document.getElementById('audioPickerNewBtn')?.addEventListener('click', () => {
+    apModal?.classList.add('hidden');
+    syncOverlayBodyState();
+    audioLabReturnContext = { clipTitle: studioDraft?.item?.title || 'Active Clip', originalId: studioDraft?.originalId, sourceKind: studioDraft?.sourceKind };
+    switchTab('audiolab');
+  });
+  apModal?.addEventListener('click', async (e) => {
+    if (e.target === apModal) { apModal.classList.add('hidden'); syncOverlayBodyState(); }
+    const btn = e.target.closest('.apick-attach-btn');
+    if (btn) {
+      const asset = getAudioLabAssets().find((a) => a.id === btn.dataset.assetId);
+      apModal.classList.add('hidden');
+      syncOverlayBodyState();
+      if (asset) await attachAudioToStudio(asset);
+    }
+  });
+
   // Help Modal & Storage Retry
   const helpModal = document.getElementById('helpModal');
   document.getElementById('helpBtn')?.addEventListener('click', openHelpModal);
@@ -5787,11 +6121,12 @@ function applyAndRunPreset(presetId) {
       if (tplModal && !tplModal.classList.contains('hidden')) { tplModal.classList.add('hidden'); syncOverlayBodyState(); return; }
       if (vhModal && !vhModal.classList.contains('hidden')) { vhModal.classList.add('hidden'); syncOverlayBodyState(); return; }
       if (lbModal && !lbModal.classList.contains('hidden')) { lbModal.classList.add('hidden'); syncOverlayBodyState(); return; }
+      if (apModal && !apModal.classList.contains('hidden')) { apModal.classList.add('hidden'); syncOverlayBodyState(); return; }
     }
 
     // Simple focus trap when any modal dialog is open
     if (e.key === 'Tab') {
-      const openModal = [cmdModal, helpModal, preModal, tplModal, vhModal].find((m) => m && !m.classList.contains('hidden'));
+      const openModal = [cmdModal, helpModal, preModal, tplModal, vhModal, apModal].find((m) => m && !m.classList.contains('hidden'));
       if (openModal) {
         const focusables = [...openModal.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]')].filter((el) => el.offsetParent !== null);
         if (focusables.length) {
@@ -5815,6 +6150,36 @@ function applyAndRunPreset(presetId) {
     }
 
     const k = e.key.toLowerCase();
+    if (activeTab === 'studio' && studioDraft) {
+      const splices = studioDraft.item?.splices || [];
+      if (k === 'j' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        syncStudioDraftFromDom();
+        studioDraft.activeSpliceIdx = Math.min(Math.max(0, splices.length - 1), (studioDraft.activeSpliceIdx || 0) + 1);
+        render();
+        return;
+      }
+      if (k === 'k' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        syncStudioDraftFromDom();
+        studioDraft.activeSpliceIdx = Math.max(0, (studioDraft.activeSpliceIdx || 0) - 1);
+        render();
+        return;
+      }
+      if (e.key === ' ') {
+        e.preventDefault();
+        const vid = document.getElementById('studioMediaEl');
+        if (vid && vid.tagName === 'VIDEO') {
+          if (vid.paused) vid.play().catch(() => {});
+          else vid.pause();
+        } else {
+          const pl = document.querySelector('#studioShell [data-audio-player]');
+          if (pl) globalAudioController.togglePlay(pl);
+        }
+        return;
+      }
+      if (k === 'f') { e.preventDefault(); document.getElementById('stFavBtn')?.click(); return; }
+    }
     if (activeTab === 'review') {
       if (k === 'j' || e.key === 'ArrowLeft') { e.preventDefault(); document.getElementById('rrPrevBtn')?.click(); }
       else if (k === 'k' || e.key === 'ArrowRight') { e.preventDefault(); document.getElementById('rrNextBtn')?.click(); }
