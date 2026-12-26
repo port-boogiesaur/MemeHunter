@@ -5620,6 +5620,13 @@ function applyAndRunPreset(presetId) {
     }
   });
 
+  document.addEventListener('click', (e) => {
+    if (openPickerId && !e.target.closest('.ep-add-wrap')) {
+      openPickerId = '';
+      render();
+    }
+  });
+
   // Mobile swipe gestures on Rapid Review stage
   let swipeStartX = 0;
   let swipeStartY = 0;

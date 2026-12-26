@@ -974,7 +974,7 @@ body.ph-mode .intro-overlay {
   background: var(--panel);
   border: 1px solid var(--border-strong);
   border-radius: 20px;
-  overflow: hidden;
+  overflow: clip;
   box-shadow: var(--shadow);
 }
 .studio-topbar {
@@ -1633,10 +1633,6 @@ body.ph-mode .toggle-pill.active { background: rgba(251, 191, 36, 0.16); }
   .cmd-trigger-lbl { display: none; }
   .dash-hero-actions { flex-direction: column; align-items: stretch; }
   .dash-cols { grid-template-columns: 1fr; }
-  .studio-sections-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .st-sec-btn { padding: 10px 4px; min-height: 40px; font-size: 0.72rem; text-align: center; justify-content: center; }
-  .studio-stage { position: static; }
-  .studio-footer { position: sticky; bottom: 0; z-index: 16; background: #090d16; box-shadow: 0 -10px 25px rgba(0,0,0,0.6); }
   .batch-bar { left: 10px; right: 10px; transform: none; bottom: 10px; justify-content: space-between; }
   .help-grid { grid-template-columns: 1fr; }
 }
@@ -1961,7 +1957,7 @@ body.ph-mode .toggle-pill.active { background: rgba(251, 191, 36, 0.16); }
   gap: 6px;
   margin-bottom: 12px;
 }
-.studio-sec-btn {
+.st-sec-btn, .studio-sec-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1975,10 +1971,17 @@ body.ph-mode .toggle-pill.active { background: rgba(251, 191, 36, 0.16); }
   font-weight: 700;
   cursor: pointer;
 }
-.studio-sec-btn.active {
+.st-sec-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.st-sec-btn.active, .studio-sec-btn.active {
   background: rgba(56, 189, 248, 0.16);
   color: var(--accent);
   border-color: var(--accent);
+}
+@media (max-width: 760px) {
+  .studio-sections-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .st-sec-btn { padding: 10px 4px; min-height: 40px; font-size: 0.71rem; text-align: center; justify-content: center; }
+  .studio-stage { position: static; }
+  .studio-footer { position: sticky; bottom: 0; z-index: 16; background: #090d16; box-shadow: 0 -10px 25px rgba(0,0,0,0.6); }
 }
 body.studio-focus .topbar,
 body.studio-focus .hero-console,
