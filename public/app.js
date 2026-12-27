@@ -1,4 +1,4 @@
-import { icon } from './modules/icons.js?v=15';
+import { icon } from './modules/icons.js?v=16';
 import {
   COLLECTIONS,
   EPISODE_TEMPLATES,
@@ -9,7 +9,7 @@ import {
   isSourceUnavailable,
   scoreCandidatePotential,
   searchGlobalLibrary,
-} from './modules/intelligence.js?v=15';
+} from './modules/intelligence.js?v=16';
 import {
   buildTagsCollectionsBarHtml,
   renderEmptyStateHtml,
@@ -21,12 +21,27 @@ import {
   renderHomeDashboard,
   renderRapidReviewView,
   renderSourceRecoveryHtml,
-} from './modules/workspace-views.js?v=15';
-import { renderUnifiedStudioView } from './modules/studio-view.js?v=15';
-import { renderAudioLabView } from './modules/audio-lab.js?v=15';
-import { audioEngine } from './modules/audio-engine.js?v=15';
-import { bindAudioPlayerEvents, globalAudioController } from './modules/audio-player.js?v=15';
-import { deleteAudioBlob, saveAudioBlob } from './modules/audio-db.js?v=15';
+} from './modules/workspace-views.js?v=16';
+import { renderUnifiedStudioView } from './modules/studio-view.js?v=16';
+import { renderAudioLabView } from './modules/audio-lab.js?v=16';
+import {
+  DEFAULT_HUMANIZE,
+  DEFAULT_POST_PROCESSING,
+  POST_PROCESSING_PRESETS,
+  VOICE_PRESETS,
+  VOICE_STYLES,
+  audioEngine,
+} from './modules/audio-engine.js?v=16';
+import { bindAudioPlayerEvents, globalAudioController } from './modules/audio-player.js?v=16';
+import { deleteAudioBlob, saveAudioBlob } from './modules/audio-db.js?v=16';
+import {
+  buildProductionBriefJson,
+  deleteMaskKeyframe,
+  interpolateMaskAtTime,
+  normalizeWatermarkMask,
+  translatePointsToBox,
+  upsertMaskKeyframe,
+} from './modules/keyframe-utils.js?v=16';
 
 const PRESETS = [
   'narrator_deadpan',
@@ -112,12 +127,21 @@ function saveLocalAudioDraft(d) {
 
 let studioSelectedSplices = new Set();
 let studioOpenAccordions = new Set(['edit']);
+let studioActiveWmId = '';
+let studioCopiedKeyframe = null;
+let studioCopiedMask = null;
+let studioPlayheadSec = 0;
+
 let audioLabReturnContext = null;
 let audioLabDraft = loadSavedAudioDraft() || {
   id: '',
   title: '',
   script: '',
   voiceId: 'filipino_male',
+  presetId: 'natural',
+  style: 'conversational',
+  humanize: { ...DEFAULT_HUMANIZE },
+  postProcessing: { ...DEFAULT_POST_PROCESSING },
   activeVersion: 0,
   versions: [],
   dirty: false,
@@ -129,6 +153,18 @@ let audioLabProgress = null;
 let audioLabError = null;
 let audioLabErrDetailsOpen = false;
 let audioLabSamplePlayingId = '';
+let audioLabStylePreviewLoading = false;
+let audioLabHumanizeOpen = false;
+let audioLabPostOpen = false;
+let audioLabQualityOpen = false;
+let audioLabCompareOpen = false;
+let audioLabCompareState = {
+  a: { voiceId: 'filipino_male', style: 'conversational' },
+  b: { voiceId: 'filipino_male', style: 'storyteller' },
+  running: false,
+  result_a: null,
+  result_b: null,
+};
 
 function loadSavedPrefs() {
   try {
@@ -1125,8 +1161,13 @@ function normalizeItemForStudio(item) {
   clone.cropMode = clone.cropMode || 'full';
   clone.fxTags = Array.isArray(clone.fxTags) ? clone.fxTags : [];
   clone.sfxTags = Array.isArray(clone.sfxTags) ? clone.sfxTags : [];
-  clone.watermarks = Array.isArray(clone.watermarks) ? clone.watermarks : [];
+  clone.watermarks = Array.isArray(clone.watermarks) ? clone.watermarks.map((w) => normalizeWatermarkMask({ ...w, scope: 'whole' })) : [];
   clone.playbackRate = Number(clone.playbackRate || 1);
+  clone.pacing = clone.pacing || 'normal';
+  clone.transitionIntent = clone.transitionIntent || 'hard_cut';
+  clone.duckingIntent = clone.duckingIntent || 'light';
+  clone.markers = Array.isArray(clone.markers) ? clone.markers : [];
+  clone.studioPresetId = clone.studioPresetId || '';
   clone.userComment = clone.userComment || '';
   clone.editingNote = clone.editingNote && typeof clone.editingNote === 'object'
     ? { ...clone.editingNote, text: String(clone.editingNote.text ?? clone.userComment ?? '') }
@@ -1145,10 +1186,14 @@ function normalizeItemForStudio(item) {
             role: s.role || 'main',
             muteAudio: Boolean(s.muteAudio),
             crop: normalizeCropObj(s.crop),
-            watermarks: Array.isArray(s.watermarks) ? s.watermarks : [],
+            watermarks: Array.isArray(s.watermarks) ? s.watermarks.map((w) => normalizeWatermarkMask({ ...w, scope: 'splice' })) : [],
             note: s.note || '',
+            timingNote: s.timingNote || '',
+            pacing: s.pacing || clone.pacing || 'normal',
+            transitionIntent: s.transitionIntent || clone.transitionIntent || 'hard_cut',
+            duckingIntent: s.duckingIntent || clone.duckingIntent || 'light',
           }))
-        : [{ id: 'sp_1', start: Number(clone.clipStart || 0), end: Number(clone.clipEnd || 15), role: 'main', muteAudio: false, crop: normalizeCropObj(null), watermarks: [], note: '' }];
+        : [{ id: 'sp_1', start: Number(clone.clipStart || 0), end: Number(clone.clipEnd || 15), role: 'main', muteAudio: false, crop: normalizeCropObj(null), watermarks: [], note: '', timingNote: '' }];
   } else {
     clone.splices = Array.isArray(clone.splices) ? clone.splices : [];
   }
@@ -1385,37 +1430,102 @@ function getActiveStudioWatermarks() {
   return [...whole, ...spList];
 }
 
+function findStudioWatermarkById(wmId) {
+  if (!studioDraft) return null;
+  const it = studioDraft.item;
+  const whole = it.watermarks || [];
+  const sp = it.splices?.[studioDraft.activeSpliceIdx];
+  const spWms = sp?.watermarks || [];
+  if (wmId) {
+    const w1 = whole.find((w) => w.id === wmId);
+    if (w1) return { mask: w1, list: whole, scope: 'whole' };
+    const w2 = spWms.find((w) => w.id === wmId);
+    if (w2) return { mask: w2, list: spWms, scope: 'splice' };
+  }
+  if (whole[0]) return { mask: whole[0], list: whole, scope: 'whole' };
+  if (spWms[0]) return { mask: spWms[0], list: spWms, scope: 'splice' };
+  return null;
+}
+
 function buildWatermarksStageHtml() {
   const all = getActiveStudioWatermarks();
   if (!all.length) return '';
   const showBlend = studioDraft?.wmBlendPreview !== false;
   const showOutline = Boolean(studioDraft?.lassoActive);
+  const tSec = Number(studioPlayheadSec || 0);
+
+  const poses = all.map((w) => ({ w, pose: interpolateMaskAtTime(w, tSec) }));
 
   const patches = showBlend
-    ? all
-        .map((w) => {
+    ? poses
+        .map(({ w, pose }) => {
           const polyPts =
-            Array.isArray(w.points) && w.points.length >= 3
-              ? w.points.map((p) => `${p.x}% ${p.y}%`).join(', ')
-              : `${w.box.x}% ${w.box.y}%, ${w.box.x + w.box.w}% ${w.box.y}%, ${w.box.x + w.box.w}% ${w.box.y + w.box.h}%, ${w.box.x}% ${w.box.y + w.box.h}%`;
-          const blurPx = w.blendMode === 'soft_blur_blend' ? 18 : 13;
+            Array.isArray(pose.points) && pose.points.length >= 3
+              ? pose.points.map((p) => `${p.x}% ${p.y}%`).join(', ')
+              : `${pose.x}% ${pose.y}%, ${pose.x + pose.w}% ${pose.y}%, ${pose.x + pose.w}% ${pose.y + pose.h}%, ${pose.x}% ${pose.y + pose.h}%`;
+          const baseBlur = w.blendMode === 'soft_blur_blend' ? 18 : 13;
+          const feather = Math.max(0, Number(pose.feather ?? 8));
+          const blurPx = Math.round(baseBlur + feather * 0.45);
           return `<div class="wm-blend-patch" style="clip-path:polygon(${polyPts});-webkit-clip-path:polygon(${polyPts});backdrop-filter:blur(${blurPx}px) contrast(0.95) saturate(1.06);-webkit-backdrop-filter:blur(${blurPx}px) contrast(0.95) saturate(1.06);"></div>`;
         })
         .join('')
     : '';
 
-  const svgShapes = all
-    .map((w) => {
+  const svgShapes = poses
+    .map(({ w, pose }) => {
       const pts =
-        Array.isArray(w.points) && w.points.length >= 3
-          ? w.points.map((p) => `${p.x},${p.y}`).join(' ')
-          : `${w.box.x},${w.box.y} ${w.box.x + w.box.w},${w.box.y} ${w.box.x + w.box.w},${w.box.y + w.box.h} ${w.box.x},${w.box.y + w.box.h}`;
+        Array.isArray(pose.points) && pose.points.length >= 3
+          ? pose.points.map((p) => `${p.x},${p.y}`).join(' ')
+          : `${pose.x},${pose.y} ${pose.x + pose.w},${pose.y} ${pose.x + pose.w},${pose.y + pose.h} ${pose.x},${pose.y + pose.h}`;
+      const isSelected = studioActiveWmId ? w.id === studioActiveWmId : w.id === all[0]?.id;
       const stroke = w.scope === 'splice' ? '#fbbf24' : '#c084fc';
-      return `<polygon points="${pts}" fill="${showOutline ? 'rgba(192,132,252,0.14)' : 'none'}" stroke="${stroke}" stroke-width="${showOutline ? '0.8' : '0.45'}" stroke-dasharray="1.4,1" />`;
+      return `<polygon points="${pts}" fill="${showOutline || isSelected ? 'rgba(192,132,252,0.14)' : 'none'}" stroke="${stroke}" stroke-width="${showOutline || isSelected ? '0.8' : '0.45'}" stroke-dasharray="1.4,1" />`;
     })
     .join('');
 
   return `${patches}<svg class="wm-svg-overlay" id="stWatermarkSvg" viewBox="0 0 100 100" preserveAspectRatio="none">${svgShapes}</svg>`;
+}
+
+function updateStudioKeyframeStageLive(tSec) {
+  studioPlayheadSec = Math.max(0, Number(tSec || 0));
+  if (!studioDraft) return;
+  const all = getActiveStudioWatermarks();
+  if (!all.length) return;
+  const wrap = document.getElementById('stWmOverlayWrap');
+  if (wrap) wrap.innerHTML = buildWatermarksStageHtml();
+  const sel = findStudioWatermarkById(studioActiveWmId)?.mask;
+  const badge = document.getElementById('stWmInterpBadge');
+  if (badge && sel) {
+    const pose = interpolateMaskAtTime(sel, studioPlayheadSec);
+    badge.textContent = `KF ${pose.exact ? 'KEY' : 'INTERP'} · x:${pose.x}% y:${pose.y}%`;
+  }
+  const kfHead = document.getElementById('stKfPlayhead');
+  if (kfHead) {
+    const max = getStudioTimelineMax(studioDraft.item);
+    kfHead.style.left = `${Math.min(100, (studioPlayheadSec / Math.max(1, max)) * 100).toFixed(1)}%`;
+  }
+}
+
+function seekStudioPlayhead(sec) {
+  const t = Math.max(0, Number(sec || 0));
+  studioPlayheadSec = t;
+  const vid = document.getElementById('studioMediaEl');
+  if (vid && vid.tagName === 'VIDEO') {
+    try { vid.currentTime = t; } catch {}
+  } else if (ytPlayer && ytPlayerReady && typeof ytPlayer.seekTo === 'function') {
+    try { ytPlayer.seekTo(t, true); } catch {}
+  }
+  const max = studioDraft?.item ? getStudioTimelineMax(studioDraft.item) : 60;
+  const pct = `${Math.min(100, (t / Math.max(1, max)) * 100).toFixed(2)}%`;
+  const head = document.getElementById('studioPlayhead');
+  const knob = document.getElementById('studioTimelineKnob');
+  const fill = document.getElementById('studioTimelineFill');
+  const lbl = document.getElementById('studioClockLabel');
+  if (head) head.style.left = pct;
+  if (knob) knob.style.left = pct;
+  if (fill) fill.style.width = pct;
+  if (lbl) lbl.textContent = `Playhead: ${formatClock(t)} / ${studioDraft?.item?.durationSec ? formatClock(studioDraft.item.durationSec) : '?:??'}`;
+  updateStudioKeyframeStageLive(t);
 }
 
 function buildWatermarksListHtml() {
@@ -1600,6 +1710,7 @@ function renderStudioTab() {
     visualFxTags: VISUAL_FX_TAGS,
     sfxTags: SFX_TAGS,
     presets: PRESETS,
+    studioPresets: state.workspace?.studioPresets || [],
     quickComments: isPh ? QUICK_COMMENTS_PH : QUICK_COMMENTS_EN,
     activeEpNumber: track.activeEpisode?.number || getNextEpNumClient(track),
     activeEpisode: track.activeEpisode || null,
@@ -1610,6 +1721,10 @@ function renderStudioTab() {
     lastCrop: userPrefs.lastCrop || null,
     navIdx,
     navTotal: listForNav.length,
+    playheadSec: studioPlayheadSec,
+    activeWmId: studioActiveWmId,
+    copiedKeyframe: studioCopiedKeyframe,
+    copiedMask: studioCopiedMask,
     formatTimeSec,
     formatClock,
     computeTotalCutSeconds,
@@ -1653,6 +1768,16 @@ function syncStudioDraftFromDom() {
   if (transEl) it.transitionStyle = transEl.value;
   const capEl = document.getElementById('stCaptionSel');
   if (capEl) it.captionStyle = capEl.value;
+  const pacingEl = document.getElementById('stPacingSel');
+  if (pacingEl) it.pacing = pacingEl.value;
+  const tIntentEl = document.getElementById('stTransitionIntentSel');
+  if (tIntentEl) it.transitionIntent = tIntentEl.value;
+  const dIntentEl = document.getElementById('stDuckingIntentSel');
+  if (dIntentEl) it.duckingIntent = dIntentEl.value;
+  const spTimingEl = document.getElementById('stSpliceTimingNote');
+  if (spTimingEl && it.splices?.[studioDraft.activeSpliceIdx]) {
+    it.splices[studioDraft.activeSpliceIdx].timingNote = spTimingEl.value.trim();
+  }
   const cutEl = document.getElementById('stCutawaySel');
   if (cutEl) it.reactionCutaway = cutEl.value;
   const placeEl = document.getElementById('stCutawayPlaceSel');
@@ -1754,6 +1879,7 @@ function attachVideoClockIfAvailable() {
         if (knob) knob.style.left = `${pct}%`;
         if (fill) fill.style.width = `${pct}%`;
       }
+      updateStudioKeyframeStageLive(curTime);
       if (studioPreviewStopAt !== null && curTime >= studioPreviewStopAt && !vid.paused) {
         const stopAt = studioPreviewStopAt;
         studioPreviewStopAt = null;
@@ -1836,6 +1962,7 @@ function attachVideoClockIfAvailable() {
           if (knob) knob.style.left = `${pct}%`;
           if (fill) fill.style.width = `${pct}%`;
         }
+        updateStudioKeyframeStageLive(curTime);
       }
     }, 250);
   }
@@ -2186,30 +2313,40 @@ function buildApprovedMarkdownBrief(items) {
   const active = track.activeEpisode;
   const epNum = active?.number || getNextEpNumClient(track);
   const summary = active?.customSummary ? active.summary : generateLocalSummary(items);
-  const header = `# Episode ${epNum} - ${summary} (${langMode.toUpperCase()})\nTotal items: ${items.length}\n`;
+  const epDir = active?.directionNote ? `Creative Direction: ${active.directionNote}\n` : '';
+  const header = `# Episode ${epNum} - ${summary} (${langMode.toUpperCase()})\n${epDir}Total items: ${items.length}\n`;
   const body = items
     .map((it, idx) => {
       const splices = (it.splices || [])
         .map((s, si) => {
-          const flags = [s.muteAudio ? 'MUTED' : null, spliceHasCrop(s.crop) ? `crop(${s.crop.top}/${s.crop.right}/${s.crop.bottom}/${s.crop.left}%)` : null]
+          const flags = [
+            s.muteAudio ? 'MUTED' : null,
+            spliceHasCrop(s.crop) ? `crop(${s.crop.top}/${s.crop.right}/${s.crop.bottom}/${s.crop.left}%)` : null,
+            s.pacing ? `pacing:${s.pacing}` : null,
+            s.transitionIntent ? `trans:${s.transitionIntent}` : null,
+          ]
             .filter(Boolean)
             .join(', ');
-          return `  - Splice #${si + 1}: ${formatTimeSec(s.start)} -> ${formatTimeSec(s.end)} [${s.role || 'main'}]${flags ? ` (${flags})` : ''}${s.note ? ` — ${s.note}` : ''}`;
+          const timing = s.timingNote ? ` [timing: ${s.timingNote}]` : '';
+          return `  - Splice #${si + 1}: ${formatTimeSec(s.start)} -> ${formatTimeSec(s.end)} [${s.role || 'main'}]${flags ? ` (${flags})` : ''}${s.note ? ` — ${s.note}` : ''}${timing}`;
         })
         .join('\n');
       const lines = (it.lines || [])
         .filter((l) => l.text)
         .map((l) => `  - [${l.preset}] (${l.targetSplice || 'all'}): ${l.text}`)
         .join('\n');
-      const wmCount = (it.watermarks || []).length + (it.splices || []).reduce((a, s) => a + (s.watermarks?.length || 0), 0);
-      const attachedNote = it.attachedAudio ? `${it.attachedAudio.voiceName} (${it.attachedAudio.durationSec}s)` : '';
+      const allWms = [...(it.watermarks || []), ...(it.splices || []).flatMap((s) => s.watermarks || [])];
+      const kfTotal = allWms.reduce((a, w) => a + (w.keyframes?.length || 1), 0);
+      const markersStr = (it.markers || []).map((m) => `${formatTimeSec(m.time)} [${m.type}]${m.label ? ` ${m.label}` : ''}`).join(', ');
+      const attachedNote = it.attachedAudio ? `${it.attachedAudio.voiceName} (${it.attachedAudio.style || 'natural'}, ${it.attachedAudio.durationSec}s)` : '';
       return [
         `## ${idx + 1}. ${it.title || 'Untitled'} (${it.platform} · ${it.mediaType})`,
-        `- Format: ${it.formatTarget || 'both'} | Style: ${it.revealMode || 'auto'} | Cutaway: ${it.reactionCutaway || 'none'}`,
+        `- Format: ${it.formatTarget || 'both'} | Style: ${it.revealMode || 'auto'} | Pacing: ${it.pacing || 'normal'} | Transition: ${it.transitionIntent || 'hard_cut'} | Ducking: ${it.duckingIntent || 'light'}`,
         it.sourceUrl ? `- Source: ${it.sourceUrl}` : '',
-        wmCount ? `- Watermark masks: ${wmCount}` : '',
+        allWms.length ? `- Watermark masks: ${allWms.length} (${kfTotal} keyframes)` : '',
+        markersStr ? `- Markers: ${markersStr}` : '',
         attachedNote ? `- Narration Audio: ${attachedNote} — "${(it.attachedAudio.script || '').slice(0, 80)}"` : '',
-        (it.editingNote?.text || it.userComment) ? `- Notes: ${it.editingNote?.text || it.userComment}` : '',
+        (it.editingNote?.text || it.userComment) ? `- Clip Direction: ${it.editingNote?.text || it.userComment}` : '',
         splices ? `- Splices:\n${splices}` : '',
         lines ? `- Voice Lines:\n${lines}` : '',
       ]
@@ -2263,8 +2400,15 @@ function renderAudioLabTab() {
     genError: audioLabError,
     errorDetailsOpen: audioLabErrDetailsOpen,
     samplePlayingId: audioLabSamplePlayingId,
+    stylePreviewLoading: audioLabStylePreviewLoading,
+    humanizeOpen: audioLabHumanizeOpen,
+    postOpen: audioLabPostOpen,
+    qualityOpen: audioLabQualityOpen,
+    compareOpen: audioLabCompareOpen,
+    compareState: audioLabCompareState,
     studioReturnContext: audioLabReturnContext,
-    estDuration: audioEngine.estimateDuration(audioLabDraft.script || ''),
+    estDuration: audioEngine.estimateDuration(audioLabDraft.script || '', audioLabDraft.style || 'conversational'),
+    modelCached: audioEngine.isModelCachedInMemory(audioLabDraft.voiceId || 'filipino_male'),
     esc,
   });
 }
@@ -2305,6 +2449,9 @@ async function runAudioLabGeneration() {
     const res = await audioEngine.generate({
       script,
       voiceId: audioLabDraft.voiceId,
+      style: audioLabDraft.style || 'conversational',
+      humanize: audioLabDraft.humanize || DEFAULT_HUMANIZE,
+      postProcessing: audioLabDraft.postProcessing || DEFAULT_POST_PROCESSING,
       pronunciations: getAudioLabPronunciations(),
       signal: audioLabAbortController.signal,
       onProgress: (p) => {
@@ -2333,6 +2480,11 @@ async function runAudioLabGeneration() {
       voiceId: res.voiceId,
       voiceName: res.voiceName,
       engine: res.engine,
+      style: res.style || audioLabDraft.style || 'conversational',
+      genSettings: res.genSettings || null,
+      postProcessing: res.postProcessing || null,
+      pronunciations: res.pronunciations || getAudioLabPronunciations(),
+      qualityMeta: res.qualityMeta || null,
       script: res.script,
       durationSec: res.durationSec,
       blobKey: res.isDeviceSpeech ? '' : blobKey,
@@ -2344,6 +2496,10 @@ async function runAudioLabGeneration() {
     audioLabDraft.activeVersion = nextVer;
     audioLabDraft.voiceName = res.voiceName;
     audioLabDraft.engine = res.engine;
+    audioLabDraft.style = newTake.style;
+    audioLabDraft.genSettings = newTake.genSettings;
+    audioLabDraft.postProcessing = newTake.postProcessing;
+    audioLabDraft.qualityMeta = newTake.qualityMeta;
     audioLabDraft.durationSec = res.durationSec;
     audioLabDraft.dirty = false;
     audioLabDraft.updatedAt = newTake.createdAt;
@@ -2389,6 +2545,10 @@ async function attachAudioToStudio(assetObj, verNum = null) {
     voiceId: take?.voiceId || assetObj.voiceId || 'filipino_male',
     voiceName: take?.voiceName || assetObj.voiceName || 'Filipino Male',
     engine: take?.engine || assetObj.engine || 'transformers-mms-tgl',
+    style: take?.style || assetObj.style || 'conversational',
+    genSettings: take?.genSettings || assetObj.genSettings || null,
+    postProcessing: take?.postProcessing || assetObj.postProcessing || null,
+    qualityMeta: take?.qualityMeta || assetObj.qualityMeta || null,
     durationSec: Number(take?.durationSec || assetObj.durationSec || 0),
     blobKey: take?.blobKey || '',
     waveformPeaks: take?.waveformPeaks || [],
@@ -3062,6 +3222,90 @@ document.getElementById('content').addEventListener('click', async (e) => {
       studioDraft.dirty = true;
       render();
       showToast('Detached narration track');
+      return;
+    }
+
+    if (e.target.id === 'stApplyPresetBtn' && studioDraft) {
+      const pid = document.getElementById('stPresetSel')?.value;
+      const preset = (state.workspace?.studioPresets || []).find((p) => p.id === pid);
+      if (!preset?.config) return showToast('Select an edit preset first.');
+      syncStudioDraftFromDom();
+      const cfg = preset.config;
+      if (cfg.pacing) it.pacing = cfg.pacing;
+      if (cfg.transitionIntent) it.transitionIntent = cfg.transitionIntent;
+      if (cfg.duckingIntent) it.duckingIntent = cfg.duckingIntent;
+      if (cfg.revealMode) it.revealMode = cfg.revealMode;
+      if (cfg.captionStyle) it.captionStyle = cfg.captionStyle;
+      if (cfg.reactionCutaway) it.reactionCutaway = cfg.reactionCutaway;
+      if (Array.isArray(cfg.fxTags)) it.fxTags = [...cfg.fxTags];
+      if (cfg.playbackRate) { it.playbackRate = cfg.playbackRate; studioDraft.playbackRate = cfg.playbackRate; }
+      if (cfg.crop && Array.isArray(it.splices)) {
+        const sp = it.splices[studioDraft.activeSpliceIdx];
+        if (sp) sp.crop = normalizeCropObj(cfg.crop);
+      }
+      it.studioPresetId = preset.id;
+      studioDraft.dirty = true;
+      render();
+      showToast(`Applied Studio preset "${preset.name}"`);
+      return;
+    }
+
+    if (e.target.id === 'stSavePresetBtn' && studioDraft) {
+      syncStudioDraftFromDom();
+      const name = prompt('Save current clip style/intents as a reusable Studio Edit Preset:', it.title ? `${it.title.slice(0, 18)} Cut` : 'Custom Cut');
+      if (!name || !name.trim()) return;
+      const sp = it.splices?.[studioDraft.activeSpliceIdx];
+      const preset = {
+        name: name.trim(),
+        desc: `Saved from ${it.title || 'Studio'}`,
+        config: {
+          pacing: it.pacing || 'normal',
+          transitionIntent: it.transitionIntent || 'hard_cut',
+          duckingIntent: it.duckingIntent || 'light',
+          playbackRate: Number(studioDraft.playbackRate || 1),
+          revealMode: it.revealMode || 'video_clip',
+          captionStyle: it.captionStyle || 'caldruki_clean',
+          reactionCutaway: it.reactionCutaway || 'none',
+          fxTags: Array.isArray(it.fxTags) ? [...it.fxTags] : [],
+          crop: sp ? normalizeCropObj(sp.crop) : { top: 0, right: 0, bottom: 0, left: 0 },
+        },
+      };
+      const data = await callWorkspaceApi({ action: 'save_studio_preset', preset });
+      if (data?.preset) {
+        it.studioPresetId = data.preset.id;
+        render();
+        showToast(`Saved Studio preset "${data.preset.name}"`);
+      }
+      return;
+    }
+
+    if (e.target.id === 'stAddMarkerBtn' && studioDraft) {
+      syncStudioDraftFromDom();
+      const mType = document.getElementById('stMarkerTypeSel')?.value || 'punchline';
+      const mLabel = document.getElementById('stMarkerLabelInput')?.value.trim() || '';
+      const t = Number((studioPlayheadSec || 0).toFixed(2));
+      it.markers = [
+        ...(it.markers || []),
+        { id: `mk_${Date.now().toString(36)}`, time: t, type: mType, label: mLabel },
+      ].sort((a, b) => a.time - b.time);
+      studioDraft.dirty = true;
+      render();
+      showToast(`Added ${mType} marker @ ${formatClock(t)}`);
+      return;
+    }
+
+    if (e.target.closest('.st-marker-del') && studioDraft) {
+      const mId = e.target.closest('.st-marker-del').dataset.markerId;
+      it.markers = (it.markers || []).filter((m) => m.id !== mId);
+      studioDraft.dirty = true;
+      render();
+      return;
+    }
+
+    const mkChip = e.target.closest('.st-marker-chip');
+    if (mkChip && !e.target.closest('.st-marker-del') && studioDraft) {
+      const t = Number(mkChip.dataset.markerTime || 0);
+      seekStudioPlayhead(t);
       return;
     }
 
@@ -4187,6 +4431,121 @@ document.getElementById('content').addEventListener('click', async (e) => {
       render();
       return;
     }
+    if (e.target.closest('[data-al-preset]')) {
+      const pid = e.target.closest('[data-al-preset]').dataset.alPreset;
+      const p = VOICE_PRESETS.find((x) => x.id === pid);
+      if (p) {
+        audioLabDraft.presetId = p.id;
+        audioLabDraft.style = p.style;
+        audioLabDraft.humanize = { ...DEFAULT_HUMANIZE, ...p.humanize };
+        audioLabDraft.postProcessing = { ...DEFAULT_POST_PROCESSING, ...p.postProcessing };
+        saveLocalAudioDraft(audioLabDraft);
+        render();
+        showToast(`Applied "${p.name}" preset`);
+      }
+      return;
+    }
+    if (e.target.id === 'alToggleHumanizeBtn' || e.target.closest('#alToggleHumanizeBtn')) {
+      audioLabHumanizeOpen = !audioLabHumanizeOpen;
+      render();
+      return;
+    }
+    if (e.target.id === 'alTogglePostBtn' || e.target.closest('#alTogglePostBtn')) {
+      audioLabPostOpen = !audioLabPostOpen;
+      render();
+      return;
+    }
+    if (e.target.id === 'alToggleQualityBtn' || e.target.closest('#alToggleQualityBtn')) {
+      audioLabQualityOpen = !audioLabQualityOpen;
+      render();
+      return;
+    }
+    if (e.target.id === 'alToggleCompareBtn') {
+      audioLabCompareOpen = !audioLabCompareOpen;
+      if (audioLabCompareOpen && !audioLabCompareState.a?.voiceId) {
+        audioLabCompareState.a = { voiceId: audioLabDraft.voiceId || 'filipino_male', style: audioLabDraft.style || 'conversational' };
+        audioLabCompareState.b = { voiceId: audioLabDraft.voiceId || 'filipino_male', style: 'storyteller' };
+      }
+      render();
+      return;
+    }
+    if (e.target.id === 'alStylePreviewBtn') {
+      if (audioLabStylePreviewLoading) return;
+      audioLabStylePreviewLoading = true;
+      render();
+      await audioEngine.playSample(audioLabDraft.voiceId || 'filipino_male', {
+        style: audioLabDraft.style || 'conversational',
+        onDone: () => {
+          audioLabStylePreviewLoading = false;
+          if (activeTab === 'audiolab') render();
+        },
+      });
+      return;
+    }
+    if (e.target.id === 'alRunCompareBtn') {
+      syncAlInputs();
+      const txt = (audioLabDraft.script || '').trim() || audioEngine.getVoice(audioLabDraft.voiceId).sampleText;
+      audioLabCompareState.running = true;
+      render();
+      try {
+        for (const slot of ['a', 'b']) {
+          const cfg = audioLabCompareState[slot] || { voiceId: 'filipino_male', style: 'conversational' };
+          const res = await audioEngine.generate({
+            script: txt,
+            voiceId: cfg.voiceId,
+            style: cfg.style,
+            humanize: audioLabDraft.humanize || DEFAULT_HUMANIZE,
+            postProcessing: audioLabDraft.postProcessing || DEFAULT_POST_PROCESSING,
+            pronunciations: getAudioLabPronunciations(),
+          });
+          const key = `__cmp_${slot}_${Date.now().toString(36)}`;
+          if (res.blob) await saveAudioBlob(key, res.blob);
+          audioLabCompareState[`result_${slot}`] = { ...res, blobKey: res.isDeviceSpeech ? '' : key };
+        }
+        showToast('A/B comparison ready — listen to both takes!');
+      } catch (err) {
+        showToast(`Compare note: ${err.message}`);
+      } finally {
+        audioLabCompareState.running = false;
+        render();
+      }
+      return;
+    }
+    if (e.target.classList.contains('al-ab-choose')) {
+      const slot = e.target.dataset.slot;
+      const chosen = audioLabCompareState[`result_${slot}`];
+      if (chosen) {
+        if (!audioLabDraft.id) audioLabDraft.id = `aud_${Date.now().toString(36)}`;
+        const prevVers = Array.isArray(audioLabDraft.versions) ? audioLabDraft.versions : [];
+        const nextVer = prevVers.length ? Math.max(...prevVers.map((v) => Number(v.version || 0))) + 1 : 1;
+        const take = {
+          version: nextVer,
+          voiceId: chosen.voiceId,
+          voiceName: chosen.voiceName,
+          engine: chosen.engine,
+          style: chosen.style,
+          genSettings: chosen.genSettings,
+          postProcessing: chosen.postProcessing,
+          pronunciations: chosen.pronunciations,
+          qualityMeta: chosen.qualityMeta,
+          script: chosen.script,
+          durationSec: chosen.durationSec,
+          blobKey: chosen.blobKey,
+          waveformPeaks: chosen.waveformPeaks || [],
+          createdAt: new Date().toISOString(),
+        };
+        audioLabDraft.voiceId = chosen.voiceId;
+        audioLabDraft.voiceName = chosen.voiceName;
+        audioLabDraft.style = chosen.style;
+        audioLabDraft.versions = [take, ...prevVers].slice(0, 20);
+        audioLabDraft.activeVersion = nextVer;
+        audioLabDraft.durationSec = chosen.durationSec;
+        saveLocalAudioDraft(audioLabDraft);
+        render();
+        showToast(`Selected Take ${slot.toUpperCase()} (${chosen.voiceName} · ${chosen.style}) as Version ${nextVer}`);
+      }
+      return;
+    }
     if (e.target.id === 'alSaveAssetBtn') {
       syncAlInputs();
       if (!audioLabDraft.id) audioLabDraft.id = `aud_${Date.now().toString(36)}`;
@@ -4209,9 +4568,15 @@ document.getElementById('content').addEventListener('click', async (e) => {
         audioLabDraft.activeVersion = vNum;
         audioLabDraft.voiceId = take.voiceId || audioLabDraft.voiceId;
         audioLabDraft.voiceName = take.voiceName;
+        audioLabDraft.style = take.style || audioLabDraft.style;
+        if (take.genSettings?.humanize) audioLabDraft.humanize = { ...DEFAULT_HUMANIZE, ...take.genSettings.humanize };
+        if (take.postProcessing) audioLabDraft.postProcessing = { ...DEFAULT_POST_PROCESSING, ...take.postProcessing };
+        if (take.script) audioLabDraft.script = take.script;
+        audioLabDraft.qualityMeta = take.qualityMeta || audioLabDraft.qualityMeta;
         audioLabDraft.durationSec = take.durationSec;
         saveLocalAudioDraft(audioLabDraft);
         render();
+        showToast(`Restored Take v${vNum} (${take.style || 'natural'})`);
       }
       return;
     }
@@ -4944,6 +5309,7 @@ document.getElementById('content').addEventListener('change', (e) => {
     if (head) head.style.left = pctStr;
     if (knob) knob.style.left = pctStr;
     if (fill) fill.style.width = pctStr;
+    updateStudioKeyframeStageLive(sec);
     if (isScrubbingTimeline && lbl) {
       lbl.textContent = `Paused @ ${formatClock(sec)} / ${formatClock(max)}`;
     }
@@ -5167,19 +5533,25 @@ document.getElementById('content').addEventListener('change', (e) => {
     const step = Math.max(1, Math.floor(pts.length / 48));
     const sampled = pts.filter((_, idx) => idx % step === 0);
 
+    const box = {
+      x: Number(minX.toFixed(1)),
+      y: Number(minY.toFixed(1)),
+      w: Number(Math.max(2, maxX - minX).toFixed(1)),
+      h: Number(Math.max(2, maxY - minY).toFixed(1)),
+    };
     const scope = studioDraft.wmScope === 'splice' && studioDraft.item.mediaType === 'video' ? 'splice' : 'whole';
-    const wmObj = {
+    const kfTime = Number((studioPlayheadSec || 0).toFixed(2));
+    const wmObj = normalizeWatermarkMask({
       id: `wm_${Date.now().toString(36)}`,
       scope,
       blendMode: 'delogo_inpaint',
-      box: {
-        x: Number(minX.toFixed(1)),
-        y: Number(minY.toFixed(1)),
-        w: Number(Math.max(2, maxX - minX).toFixed(1)),
-        h: Number(Math.max(2, maxY - minY).toFixed(1)),
-      },
+      interpolation: 'easeInOut',
+      box,
       points: sampled,
-    };
+      keyframes: [{ id: `kf_${Date.now().toString(36)}`, time: kfTime, ...box, rotation: 0, feather: 8, points: sampled }],
+    });
+    studioActiveWmId = wmObj.id;
+    studioOpenAccordions.add('keyframes');
 
     if (scope === 'splice') {
       const sp = studioDraft.item.splices?.[studioDraft.activeSpliceIdx];
@@ -5197,18 +5569,254 @@ document.getElementById('content').addEventListener('change', (e) => {
     studioDraft.wmBlendPreview = true;
     pts = [];
     document.getElementById('stUnsavedPill')?.classList.remove('hidden');
-    updateStudioWatermarkUi();
+    if (!document.getElementById('stKfTimelineWrap')) render();
+    else {
+      updateStudioWatermarkUi();
+      const accList = document.querySelector('#studioShell .insp-accordion-list');
+      if (accList) render();
+    }
+  }
+
+  async function trackStudioMaskForward() {
+    const vid = document.getElementById('studioMediaEl');
+    const found = findStudioWatermarkById(studioActiveWmId);
+    if (!vid || vid.tagName !== 'VIDEO' || !found) {
+      return showToast('Frame pixel tracking is only available for direct MP4 videos (embeds block pixel readback). Use manual keyframes instead.');
+    }
+    const { mask, list } = found;
+    const idx = list.findIndex((w) => w.id === mask.id);
+    const startSec = Number((studioPlayheadSec || vid.currentTime || 0).toFixed(2));
+    const basePose = interpolateMaskAtTime(mask, startSec);
+
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = 160;
+    sampleCanvas.height = 90;
+    const sCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+    if (!sCtx) return;
+
+    const captureFrame = async (tSec) => {
+      await new Promise((resolve) => {
+        const onSeeked = () => { vid.removeEventListener('seeked', onSeeked); resolve(); };
+        vid.addEventListener('seeked', onSeeked, { once: true });
+        try { vid.currentTime = tSec; } catch { resolve(); }
+        setTimeout(resolve, 650);
+      });
+      sCtx.drawImage(vid, 0, 0, sampleCanvas.width, sampleCanvas.height);
+      return sCtx.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height).data;
+    };
+
+    try {
+      const wasPaused = vid.paused;
+      vid.pause();
+      const baseData = await captureFrame(startSec);
+      const sw = sampleCanvas.width;
+      const sh = sampleCanvas.height;
+      const rx = Math.max(0, Math.round((basePose.x / 100) * sw));
+      const ry = Math.max(0, Math.round((basePose.y / 100) * sh));
+      const rw = Math.max(4, Math.min(sw - rx, Math.round((basePose.w / 100) * sw)));
+      const rh = Math.max(4, Math.min(sh - ry, Math.round((basePose.h / 100) * sh)));
+
+      const dur = Number.isFinite(vid.duration) ? vid.duration : getStudioTimelineMax(studioDraft.item);
+      let updated = normalizeWatermarkMask(mask);
+      let curX = rx;
+      let curY = ry;
+
+      for (const dt of [0.6, 1.2, 1.8]) {
+        const targetT = Number((startSec + dt).toFixed(2));
+        if (targetT >= dur) break;
+        const frameData = await captureFrame(targetT);
+        let bestDx = 0;
+        let bestDy = 0;
+        let bestErr = Infinity;
+        for (let dy = -12; dy <= 12; dy += 2) {
+          for (let dx = -12; dx <= 12; dx += 2) {
+            const nx = curX + dx;
+            const ny = curY + dy;
+            if (nx < 0 || ny < 0 || nx + rw >= sw || ny + rh >= sh) continue;
+            let sad = 0;
+            for (let py = 0; py < rh; py += 2) {
+              for (let px = 0; px < rw; px += 2) {
+                const i0 = ((ry + py) * sw + (rx + px)) * 4;
+                const i1 = ((ny + py) * sw + (nx + px)) * 4;
+                sad += Math.abs(baseData[i0] - frameData[i1]) + Math.abs(baseData[i0 + 1] - frameData[i1 + 1]);
+              }
+            }
+            if (sad < bestErr) {
+              bestErr = sad;
+              bestDx = dx;
+              bestDy = dy;
+            }
+          }
+        }
+        curX = Math.max(0, Math.min(sw - rw, curX + bestDx));
+        curY = Math.max(0, Math.min(sh - rh, curY + bestDy));
+        const pctX = Number(((curX / sw) * 100).toFixed(1));
+        const pctY = Number(((curY / sh) * 100).toFixed(1));
+        updated = upsertMaskKeyframe(updated, targetT, { x: pctX, y: pctY, w: basePose.w, h: basePose.h, feather: basePose.feather }).mask;
+      }
+
+      if (idx >= 0) list[idx] = updated;
+      studioDraft.dirty = true;
+      seekStudioPlayhead(startSec);
+      if (!wasPaused) vid.play().catch(() => {});
+      render();
+      showToast(`Tracked mask across ${updated.keyframes.length} keyframes`);
+    } catch {
+      showToast('Cross-origin video blocks pixel tracking — set manual keyframes instead.');
+    }
   }
 
   document.addEventListener('pointerup', finishLasso);
   document.addEventListener('pointercancel', finishLasso);
 
-  document.getElementById('content').addEventListener('click', (e) => {
+  document.getElementById('content').addEventListener('click', async (e) => {
     if (!studioDraft || !e.target.closest('#studioShell')) return;
     if (e.target.id === 'stLassoModeBtn' || e.target.id === 'stWmDrawBtn') {
       studioDraft.lassoActive = !studioDraft.lassoActive;
-      updateStudioWatermarkUi();
+      if (!document.getElementById('stKfTimelineWrap')) render();
+      else updateStudioWatermarkUi();
       if (studioDraft.lassoActive) showToast('Draw a lasso loop around the watermark over the video!');
+      return;
+    }
+    if (e.target.id === 'stWmCopyMaskBtn') {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (found) {
+        studioCopiedMask = JSON.parse(JSON.stringify(found.mask));
+        render();
+        showToast('Copied full watermark mask & keyframes');
+      }
+      return;
+    }
+    if (e.target.id === 'stWmPasteMaskBtn' && studioCopiedMask) {
+      const clone = normalizeWatermarkMask({
+        ...JSON.parse(JSON.stringify(studioCopiedMask)),
+        id: `wm_${Date.now().toString(36)}`,
+        scope: studioDraft.wmScope === 'splice' && studioDraft.item.mediaType === 'video' ? 'splice' : 'whole',
+      });
+      if (clone.scope === 'splice') {
+        const sp = studioDraft.item.splices?.[studioDraft.activeSpliceIdx];
+        if (sp) sp.watermarks = [...(sp.watermarks || []), clone];
+      } else {
+        studioDraft.item.watermarks = [...(studioDraft.item.watermarks || []), clone];
+      }
+      studioActiveWmId = clone.id;
+      studioOpenAccordions.add('keyframes');
+      studioDraft.dirty = true;
+      render();
+      showToast('Pasted watermark mask');
+      return;
+    }
+    if (e.target.id === 'stKfTrackBtn') {
+      await trackStudioMaskForward();
+      return;
+    }
+    if (e.target.id === 'stKfAddBtn' || e.target.id === 'stKfAddPanelBtn') {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (!found) return;
+      const t = Number((studioPlayheadSec || 0).toFixed(2));
+      const curPose = interpolateMaskAtTime(found.mask, t);
+      const { mask: nextMask } = upsertMaskKeyframe(found.mask, t, curPose);
+      const idx = found.list.findIndex((w) => w.id === found.mask.id);
+      if (idx >= 0) found.list[idx] = nextMask;
+      studioOpenAccordions.add('keyframes');
+      studioDraft.dirty = true;
+      render();
+      showToast(`Set keyframe @ ${formatClock(t)}`);
+      return;
+    }
+    if (e.target.id === 'stKfPrevBtn' || e.target.id === 'stKfNextBtn') {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (!found) return;
+      const kfs = normalizeWatermarkMask(found.mask).keyframes;
+      const curT = Number(studioPlayheadSec || 0);
+      const target = e.target.id === 'stKfPrevBtn'
+        ? [...kfs].reverse().find((k) => k.time < curT - 0.15) || kfs[0]
+        : kfs.find((k) => k.time > curT + 0.15) || kfs[kfs.length - 1];
+      if (target) {
+        seekStudioPlayhead(target.time);
+        render();
+      }
+      return;
+    }
+    if (e.target.id === 'stKfDupBtn') {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (!found) return;
+      const t = Number((studioPlayheadSec || 0).toFixed(2));
+      const curPose = interpolateMaskAtTime(found.mask, t);
+      const dupT = Number((t + 1.0).toFixed(2));
+      const { mask: nextMask } = upsertMaskKeyframe(found.mask, dupT, curPose);
+      const idx = found.list.findIndex((w) => w.id === found.mask.id);
+      if (idx >= 0) found.list[idx] = nextMask;
+      studioDraft.dirty = true;
+      seekStudioPlayhead(dupT);
+      render();
+      showToast(`Duplicated keyframe to ${formatClock(dupT)}`);
+      return;
+    }
+    if (e.target.id === 'stKfCopyBtn') {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (!found) return;
+      studioCopiedKeyframe = interpolateMaskAtTime(found.mask, studioPlayheadSec || 0);
+      render();
+      showToast(`Copied keyframe pose @ ${formatClock(studioPlayheadSec)}`);
+      return;
+    }
+    if (e.target.id === 'stKfPasteBtn' && studioCopiedKeyframe) {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (!found) return;
+      const t = Number((studioPlayheadSec || 0).toFixed(2));
+      const { mask: nextMask } = upsertMaskKeyframe(found.mask, t, studioCopiedKeyframe);
+      const idx = found.list.findIndex((w) => w.id === found.mask.id);
+      if (idx >= 0) found.list[idx] = nextMask;
+      studioDraft.dirty = true;
+      render();
+      showToast(`Pasted keyframe pose @ ${formatClock(t)}`);
+      return;
+    }
+    if (e.target.id === 'stKfResetPrevBtn') {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (!found) return;
+      const norm = normalizeWatermarkMask(found.mask);
+      const t = Number((studioPlayheadSec || 0).toFixed(2));
+      const prevKf = [...norm.keyframes].reverse().find((k) => k.time < t - 0.15) || norm.keyframes[0];
+      if (!prevKf) return;
+      const { mask: nextMask } = upsertMaskKeyframe(norm, t, prevKf);
+      const idx = found.list.findIndex((w) => w.id === found.mask.id);
+      if (idx >= 0) found.list[idx] = nextMask;
+      studioDraft.dirty = true;
+      render();
+      showToast('Reset mask at playhead to previous keyframe');
+      return;
+    }
+    if (e.target.id === 'stKfDelBtn' || e.target.closest('.st-kf-row-del')) {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (!found) return;
+      const norm = normalizeWatermarkMask(found.mask);
+      if (norm.keyframes.length <= 1) return showToast('Keep at least 1 keyframe on a mask.');
+      const explicitId = e.target.closest('.st-kf-row-del')?.dataset.kfId;
+      const pose = interpolateMaskAtTime(norm, studioPlayheadSec || 0);
+      const targetId = explicitId || pose.activeKfId || norm.keyframes[norm.keyframes.length - 1].id;
+      const nextMask = deleteMaskKeyframe(norm, targetId);
+      const idx = found.list.findIndex((w) => w.id === found.mask.id);
+      if (idx >= 0) found.list[idx] = nextMask;
+      studioDraft.dirty = true;
+      render();
+      showToast('Deleted keyframe');
+      return;
+    }
+    const diamond = e.target.closest('.st-kf-diamond') || e.target.closest('.st-kf-row');
+    if (diamond && !e.target.closest('.st-kf-row-del')) {
+      const kt = Number(diamond.dataset.kfTime || 0);
+      seekStudioPlayhead(kt);
+      render();
+      return;
+    }
+    if (e.target.id === 'stKfTrack') {
+      const rect = e.target.getBoundingClientRect();
+      const frac = rect.width ? (e.clientX - rect.left) / rect.width : 0;
+      const max = getStudioTimelineMax(studioDraft.item);
+      seekStudioPlayhead(Number((Math.max(0, Math.min(1, frac)) * max).toFixed(2)));
+      render();
       return;
     }
     if (e.target.id === 'stWmPreviewBtn') {
@@ -5677,6 +6285,23 @@ function applyAndRunPreset(presetId) {
   document.getElementById('preExportBriefBtn')?.addEventListener('click', () => {
     document.getElementById('copyBriefBtn')?.click();
   });
+  document.getElementById('preExportProdBriefBtn')?.addEventListener('click', () => {
+    const track = currentTrack();
+    const brief = buildProductionBriefJson({
+      approvedItems: modeApproved(),
+      activeEpisode: track.activeEpisode,
+      langMode,
+    });
+    const blob = new Blob([JSON.stringify(brief, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `episode-${track.activeEpisode?.number || 1}-${langMode}-production-brief.json`;
+    a.click();
+    preModal?.classList.add('hidden');
+    syncOverlayBodyState();
+    recordLocalActivity(`Exported structured Antigravity Production Brief (${brief.clips.length} clips)`);
+    showToast('Exported structured Antigravity Production Brief JSON');
+  });
   document.getElementById('preExportConfirmBtn')?.addEventListener('click', () => {
     const filename = langMode === 'ph' ? 'approved-pinoy.json' : 'approved-memes.json';
     const blob = new Blob([JSON.stringify(modeApproved(), null, 2)], { type: 'application/json' });
@@ -5799,6 +6424,68 @@ function applyAndRunPreset(presetId) {
       showToast(`Set role "${role}" on ${studioSelectedSplices.size} clip(s)`);
       return;
     }
+    if (e.target.id === 'stBulkPacingSel' && studioDraft) {
+      const pacing = e.target.value;
+      if (!pacing) return;
+      syncStudioDraftFromDom();
+      for (const idx of studioSelectedSplices) {
+        if (studioDraft.item.splices?.[idx]) studioDraft.item.splices[idx].pacing = pacing;
+      }
+      studioDraft.dirty = true;
+      render();
+      showToast(`Set pacing "${pacing}" on ${studioSelectedSplices.size} clip(s)`);
+      return;
+    }
+    if (['stPacingSel', 'stTransitionIntentSel', 'stDuckingIntentSel', 'stSpliceTimingNote'].includes(e.target.id) && studioDraft) {
+      syncStudioDraftFromDom();
+      studioDraft.dirty = true;
+      render();
+      return;
+    }
+    if (e.target.id === 'stKfWmSelect' && studioDraft) {
+      studioActiveWmId = e.target.value;
+      render();
+      return;
+    }
+    if (e.target.id === 'stKfInterpSel' && studioDraft) {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (found) {
+        found.mask.interpolation = e.target.value === 'linear' ? 'linear' : 'easeInOut';
+        studioDraft.dirty = true;
+        render();
+      }
+      return;
+    }
+    if (e.target.id === 'alStyleSelect') {
+      audioLabDraft.style = e.target.value;
+      saveLocalAudioDraft(audioLabDraft);
+      render();
+      return;
+    }
+    if (e.target.id === 'alBreathSel') {
+      audioLabDraft.humanize = { ...DEFAULT_HUMANIZE, ...(audioLabDraft.humanize || {}), breathMode: e.target.value };
+      saveLocalAudioDraft(audioLabDraft);
+      render();
+      return;
+    }
+    if (e.target.id === 'alPostPresetSel') {
+      const pKey = e.target.value;
+      const preset = POST_PROCESSING_PRESETS[pKey] || POST_PROCESSING_PRESETS.natural_voice;
+      audioLabDraft.postProcessing = { ...preset, preset: pKey };
+      saveLocalAudioDraft(audioLabDraft);
+      render();
+      return;
+    }
+    if (e.target.classList.contains('al-ab-voice')) {
+      const slot = e.target.dataset.slot;
+      if (audioLabCompareState[slot]) audioLabCompareState[slot].voiceId = e.target.value;
+      return;
+    }
+    if (e.target.classList.contains('al-ab-style')) {
+      const slot = e.target.dataset.slot;
+      if (audioLabCompareState[slot]) audioLabCompareState[slot].style = e.target.value;
+      return;
+    }
     if (e.target.classList.contains('card-select-chk')) {
       const cid = e.target.dataset.id;
       if (cid) {
@@ -5837,12 +6524,56 @@ function applyAndRunPreset(presetId) {
       saveLocalAudioDraft(audioLabDraft);
       return;
     }
+    if (e.target.id === 'stKfFeatherRange' && studioDraft) {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (!found) return;
+      const t = Number((studioPlayheadSec || 0).toFixed(2));
+      const { mask: nextMask } = upsertMaskKeyframe(found.mask, t, { feather: Number(e.target.value || 8) });
+      const idx = found.list.findIndex((w) => w.id === found.mask.id);
+      if (idx >= 0) found.list[idx] = nextMask;
+      const lbl = e.target.closest('.al-slider-item')?.querySelector('.al-slider-top b');
+      if (lbl) lbl.textContent = `${e.target.value}px`;
+      studioDraft.dirty = true;
+      updateStudioKeyframeStageLive(t);
+      return;
+    }
+    if (e.target.classList.contains('st-kf-coord') && studioDraft) {
+      const found = findStudioWatermarkById(studioActiveWmId);
+      if (!found) return;
+      const t = Number((studioPlayheadSec || 0).toFixed(2));
+      const coord = e.target.dataset.coord;
+      const val = Number(e.target.value || 0);
+      const { mask: nextMask } = upsertMaskKeyframe(found.mask, t, { [coord]: val });
+      const idx = found.list.findIndex((w) => w.id === found.mask.id);
+      if (idx >= 0) found.list[idx] = nextMask;
+      studioDraft.dirty = true;
+      updateStudioKeyframeStageLive(t);
+      return;
+    }
+    if (e.target.classList.contains('al-humanize-slider')) {
+      const param = e.target.dataset.param;
+      const val = Number(e.target.value || 0);
+      audioLabDraft.humanize = { ...DEFAULT_HUMANIZE, ...(audioLabDraft.humanize || {}), [param]: val };
+      const b = e.target.closest('.al-slider-item')?.querySelector('.al-slider-top b');
+      if (b) b.textContent = String(val);
+      saveLocalAudioDraft(audioLabDraft);
+      return;
+    }
+    if (e.target.classList.contains('al-post-slider')) {
+      const param = e.target.dataset.param;
+      const val = Number(e.target.value || 0);
+      audioLabDraft.postProcessing = { ...DEFAULT_POST_PROCESSING, ...(audioLabDraft.postProcessing || {}), [param]: val };
+      const b = e.target.closest('.al-slider-item')?.querySelector('.al-slider-top b');
+      if (b) b.textContent = String(val);
+      saveLocalAudioDraft(audioLabDraft);
+      return;
+    }
     if (e.target.id === 'alScriptInput') {
       audioLabDraft.script = e.target.value;
       saveLocalAudioDraft(audioLabDraft);
       const stats = document.querySelector('#audioLabShell .al-meta-stats');
       if (stats) {
-        const est = audioEngine.estimateDuration(audioLabDraft.script);
+        const est = audioEngine.estimateDuration(audioLabDraft.script, audioLabDraft.style || 'conversational');
         stats.innerHTML = `Characters: <b>${audioLabDraft.script.length}</b> · Est. <b>${Math.floor(est / 60).toString().padStart(2, '0')}:${Math.floor(est % 60).toString().padStart(2, '0')}.${Math.floor((est % 1) * 10)}</b>`;
       }
       return;

@@ -271,15 +271,16 @@ export function computeEpisodeHealth(approvedItems = [], activeEpisode = null, l
         incompleteIds.add(it.id);
         warnings.push({ clipIdx: idx, clipId: it.id, severity: 'info', text: `${clipLabel} (${it.platform}) has no edge crop or watermark mask yet` });
       }
-      const ttsSec = estimateSpeechSeconds(it.lines);
+      const ttsSec = Number(it.attachedAudio?.durationSec || 0) || estimateSpeechSeconds(it.lines);
       if (ttsSec > 0 && totalCutSec > 0 && ttsSec > totalCutSec + 2) {
         hasTtsValid = false;
         incompleteIds.add(it.id);
-        warnings.push({ clipIdx: idx, clipId: it.id, severity: 'warn', text: `${clipLabel} TTS script (~${ttsSec}s) is longer than cut (${totalCutSec}s)` });
+        warnings.push({ clipIdx: idx, clipId: it.id, severity: 'warn', text: `${clipLabel} narration (~${Math.round(ttsSec)}s) is longer than cut (${totalCutSec}s)` });
       }
     }
 
-    if (it.sourceStatus === 'wm_flagged' && !(it.watermarks || []).length) {
+    const totalWms = (it.watermarks || []).length + splices.reduce((a, s) => a + (s.watermarks?.length || 0), 0);
+    if (it.sourceStatus === 'wm_flagged' && !totalWms) {
       hasWatermarksHandled = false;
     }
   });
@@ -357,6 +358,8 @@ export function searchGlobalLibrary(rawQuery = '', filters = {}, state = {}) {
         item.sourceUrl,
         location,
         extra.episodeName || '',
+        item.attachedAudio?.script || '',
+        ...(item.markers || []).map((m) => `${m.type} ${m.label}`),
         ...(item.tags || []),
         ...(item.collections || []),
         ...(item.lines || []).map((l) => l.text),

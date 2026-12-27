@@ -76,13 +76,67 @@ export const DEFAULT_PRESETS = [
   },
 ];
 
-export function normalizeWorkspace(raw) {
+export const DEFAULT_STUDIO_PRESETS = [
+  {
+    id: 'st_preset_meme_fast',
+    name: 'Meme Fast',
+    desc: 'Fast viral pacing, smash cuts, light ducking, tight no-bar crop.',
+    builtin: true,
+    config: {
+      pacing: 'fast',
+      transitionIntent: 'smash_cut',
+      duckingIntent: 'light',
+      playbackRate: 1.05,
+      revealMode: 'video_clip',
+      captionStyle: 'word_pop_bold',
+      fxTags: ['zoom_punch'],
+      crop: { top: 8, bottom: 10, left: 0, right: 0 },
+    },
+  },
+  {
+    id: 'st_preset_clean_doc',
+    name: 'Clean Documentary',
+    desc: 'Measured pacing, smooth crossfade intent, medium ducking, natural full frame.',
+    builtin: true,
+    config: {
+      pacing: 'slow',
+      transitionIntent: 'crossfade',
+      duckingIntent: 'medium',
+      playbackRate: 1,
+      revealMode: 'text_reveal',
+      captionStyle: 'clean_bottom_subtitle',
+      fxTags: [],
+      crop: { top: 0, bottom: 0, left: 0, right: 0 },
+    },
+  },
+  {
+    id: 'st_preset_reaction',
+    name: 'Reaction',
+    desc: 'Reaction hold timing, punch-in crop, cutaway reaction & match cut.',
+    builtin: true,
+    config: {
+      pacing: 'fast',
+      transitionIntent: 'match_cut',
+      duckingIntent: 'heavy',
+      playbackRate: 1,
+      revealMode: 'split_screen_reaction',
+      reactionCutaway: 'elon_stare',
+      captionStyle: 'word_pop_bold',
+      fxTags: ['face_zoom_snap'],
+      crop: { top: 6, bottom: 12, left: 6, right: 6 },
+    },
+  },
+];
+
+function normalizeWorkspace(raw) {
   const ws = raw && typeof raw === 'object' ? raw : {};
   const presets = Array.isArray(ws.presets) && ws.presets.length ? ws.presets : DEFAULT_PRESETS;
+  const studioPresets = Array.isArray(ws.studioPresets) && ws.studioPresets.length ? ws.studioPresets : DEFAULT_STUDIO_PRESETS;
   const rawAudio = ws.audioLab && typeof ws.audioLab === 'object' ? ws.audioLab : {};
   return {
     favorites: Array.isArray(ws.favorites) ? ws.favorites : [],
     presets,
+    studioPresets,
     activity: Array.isArray(ws.activity) ? ws.activity.slice(0, 50) : [],
     episodeSnapshots: ws.episodeSnapshots && typeof ws.episodeSnapshots === 'object' ? ws.episodeSnapshots : {},
     audioLab: {
@@ -252,6 +306,11 @@ export default async function handler(req, res) {
         voiceId: String(a.voiceId || 'filipino_male'),
         voiceName: String(a.voiceName || 'Filipino Male'),
         engine: String(a.engine || 'transformers-mms-tgl'),
+        style: String(a.style || 'natural'),
+        genSettings: a.genSettings && typeof a.genSettings === 'object' ? a.genSettings : null,
+        postProcessing: a.postProcessing && typeof a.postProcessing === 'object' ? a.postProcessing : null,
+        pronunciations: Array.isArray(a.pronunciations) ? a.pronunciations.slice(0, 100) : [],
+        qualityMeta: a.qualityMeta && typeof a.qualityMeta === 'object' ? a.qualityMeta : null,
         durationSec: Number(a.durationSec || 0),
         activeVersion: Number(a.activeVersion || versions[0]?.version || 1),
         versions: versions.map((v) => ({
@@ -259,6 +318,11 @@ export default async function handler(req, res) {
           voiceId: String(v.voiceId || a.voiceId || 'filipino_male'),
           voiceName: String(v.voiceName || a.voiceName || 'Filipino Male'),
           engine: String(v.engine || a.engine || 'transformers-mms-tgl'),
+          style: String(v.style || a.style || 'natural'),
+          genSettings: v.genSettings && typeof v.genSettings === 'object' ? v.genSettings : null,
+          postProcessing: v.postProcessing && typeof v.postProcessing === 'object' ? v.postProcessing : null,
+          pronunciations: Array.isArray(v.pronunciations) ? v.pronunciations.slice(0, 100) : [],
+          qualityMeta: v.qualityMeta && typeof v.qualityMeta === 'object' ? v.qualityMeta : null,
           script: String(v.script || a.script || '').slice(0, 5000),
           durationSec: Number(v.durationSec || 0),
           blobKey: String(v.blobKey || ''),
@@ -296,6 +360,33 @@ export default async function handler(req, res) {
           spoken: String(p.spoken).trim().slice(0, 64),
         }));
       await writeData('workspace', ws, 'chore(audio-lab): update pronunciation overrides');
+      return res.status(200).json({ ok: true, workspace: ws });
+    }
+
+    if (action === 'save_studio_preset') {
+      const p = body.preset;
+      if (!p || !p.name || !p.config) return res.status(400).json({ error: 'Studio preset name and config required' });
+      const id = String(p.id || `st_preset_${Date.now().toString(36)}`).slice(0, 64);
+      const clean = {
+        id,
+        name: String(p.name).trim().slice(0, 48),
+        desc: String(p.desc || 'Custom Studio edit preset').trim().slice(0, 160),
+        builtin: false,
+        config: p.config,
+      };
+      const idx = ws.studioPresets.findIndex((x) => x.id === id);
+      if (idx >= 0) ws.studioPresets[idx] = clean;
+      else ws.studioPresets = [clean, ...ws.studioPresets].slice(0, 40);
+      pushActivity(ws, { text: `Saved Studio edit preset "${clean.name}"`, kind: 'studio', langMode: body.langMode || 'en' });
+      await writeData('workspace', ws, `feat(studio): save preset ${clean.name}`);
+      return res.status(200).json({ ok: true, preset: clean, workspace: ws });
+    }
+
+    if (action === 'delete_studio_preset') {
+      const { id } = body;
+      if (!id) return res.status(400).json({ error: 'Preset id required' });
+      ws.studioPresets = ws.studioPresets.filter((x) => x.id !== id || x.builtin);
+      await writeData('workspace', ws, `chore(studio): delete preset ${id}`);
       return res.status(200).json({ ok: true, workspace: ws });
     }
 

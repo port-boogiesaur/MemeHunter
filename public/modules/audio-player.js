@@ -21,6 +21,7 @@ export function renderAudioPlayerHtml({
   durationSec = 0,
   waveformPeaks = [],
   title = '',
+  abBadge = '',
   compact = false,
   isDeviceSpeech = false,
   esc = (s) => String(s ?? ''),
@@ -34,14 +35,14 @@ export function renderAudioPlayerHtml({
     .join('');
 
   return `
-    <div class="mh-audio-player ${compact ? 'is-compact' : ''}" data-audio-player="${esc(playerId)}" data-blob-key="${esc(blobKey)}" data-voice-id="${esc(voiceId)}" data-duration="${Number(durationSec || 0)}" data-device-speech="${isDeviceSpeech ? '1' : '0'}" data-script="${esc(script)}">
+    <div class="mh-audio-player ${compact ? 'is-compact' : ''}" data-audio-player="${esc(playerId)}" data-blob-key="${esc(blobKey)}" data-voice-id="${esc(voiceId)}" data-duration="${Number(durationSec || 0)}" data-device-speech="${isDeviceSpeech ? '1' : '0'}" data-script="${esc(script)}" data-speed="1" data-loop="0">
       <div class="ap-main-row">
         <button type="button" class="btn btn-primary btn-sm ap-play-btn" aria-label="Play audio" data-tooltip="Play / Pause">
           ${icon('play', 13)}
         </button>
         <div class="ap-meta-wrap">
           <div class="ap-top-meta">
-            <span class="ap-title">${esc(title || voiceName)}</span>
+            <span class="ap-title">${abBadge ? `<span class="ap-ab-pill">${esc(abBadge)}</span> ` : ''}${esc(title || voiceName)}</span>
             <span class="ap-clock"><b class="ap-cur">00:00.0</b> / <span class="ap-dur">${formatAudioClock(durationSec)}</span></span>
           </div>
           <div class="ap-wave-track" role="slider" aria-label="Audio timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
@@ -50,6 +51,8 @@ export function renderAudioPlayerHtml({
           </div>
         </div>
         <div class="ap-vol-group">
+          ${compact ? '' : `<button type="button" class="btn btn-xs ap-speed-btn" aria-label="Playback speed" data-tooltip="Cycle playback speed">1x</button>`}
+          ${compact ? '' : `<button type="button" class="icon-btn ap-loop-btn" aria-label="Loop playback" data-tooltip="Loop">${icon('repeat', 13)}</button>`}
           <button type="button" class="icon-btn ap-mute-btn" aria-label="Mute" data-tooltip="Mute">${icon('volume2', 14)}</button>
           ${compact ? '' : '<input type="range" class="ap-vol-slider" min="0" max="1" step="0.05" value="1" aria-label="Volume" />'}
           ${blobKey && !isDeviceSpeech ? `<button type="button" class="icon-btn ap-dl-btn" aria-label="Download WAV" data-tooltip="Download WAV">${icon('download', 14)}</button>` : ''}
@@ -66,10 +69,19 @@ class GlobalAudioPlayerController {
     this.raf = null;
     this.muted = false;
     this.volume = 1;
+    this.playbackRate = 1;
+    this.loop = false;
     this.playingSpeech = false;
 
     if (this.audio) {
-      this.audio.addEventListener('ended', () => this._stopUi());
+      this.audio.addEventListener('ended', () => {
+        if (this.loop && this.activeEl?.dataset.loop === '1') {
+          this.audio.currentTime = 0;
+          this.audio.play().catch(() => this._stopUi());
+          return;
+        }
+        this._stopUi();
+      });
       this.audio.addEventListener('pause', () => this._syncPlayIcon(false));
       this.audio.addEventListener('play', () => {
         this._syncPlayIcon(true);
@@ -173,7 +185,37 @@ class GlobalAudioPlayerController {
     }
     this.audio.muted = this.muted;
     this.audio.volume = this.volume;
+    this.playbackRate = Number(playerEl.dataset.speed || 1);
+    this.loop = playerEl.dataset.loop === '1';
+    this.audio.playbackRate = this.playbackRate;
+    this.audio.loop = this.loop;
     await this.audio.play();
+  }
+
+  cycleSpeed(playerEl) {
+    if (!playerEl) return;
+    const speeds = [0.75, 1, 1.25, 1.5];
+    const cur = Number(playerEl.dataset.speed || 1);
+    const next = speeds[(speeds.indexOf(cur) + 1) % speeds.length];
+    playerEl.dataset.speed = String(next);
+    const btn = playerEl.querySelector('.ap-speed-btn');
+    if (btn) btn.textContent = `${next}x`;
+    if (this.activeEl === playerEl && this.audio) {
+      this.playbackRate = next;
+      this.audio.playbackRate = next;
+    }
+  }
+
+  toggleLoop(playerEl) {
+    if (!playerEl) return;
+    const next = playerEl.dataset.loop !== '1';
+    playerEl.dataset.loop = next ? '1' : '0';
+    const btn = playerEl.querySelector('.ap-loop-btn');
+    if (btn) btn.classList.toggle('active', next);
+    if (this.activeEl === playerEl && this.audio) {
+      this.loop = next;
+      this.audio.loop = next;
+    }
   }
 
   seekByFraction(playerEl, frac) {
@@ -238,6 +280,14 @@ export function bindAudioPlayerEvents(container) {
     if (!playerEl) return;
     if (e.target.closest('.ap-play-btn')) {
       globalAudioController.togglePlay(playerEl);
+      return;
+    }
+    if (e.target.closest('.ap-speed-btn')) {
+      globalAudioController.cycleSpeed(playerEl);
+      return;
+    }
+    if (e.target.closest('.ap-loop-btn')) {
+      globalAudioController.toggleLoop(playerEl);
       return;
     }
     if (e.target.closest('.ap-mute-btn')) {

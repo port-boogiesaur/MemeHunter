@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=15" />
+  <link rel="stylesheet" href="/styles.css?v=16" />
 </head>
 <body>
   <!-- INTRO & EPISODE GATE -->
@@ -88,6 +88,7 @@
       <div id="preExportList" class="preexport-list"></div>
       <div class="modal-actions">
         <button type="button" id="preExportBriefBtn" class="btn btn-sm">Copy Markdown Brief</button>
+        <button type="button" id="preExportProdBriefBtn" class="btn btn-sm">Export Antigravity Brief</button>
         <button type="button" id="preExportConfirmBtn" class="btn btn-primary btn-sm">Export JSON</button>
       </div>
     </div>
@@ -162,8 +163,8 @@
           <div class="help-tip"><b>Queue:</b> Search across platforms, filter with presets, batch-triage, or launch Rapid Review.</div>
           <div class="help-tip"><b>Episode Pack:</b> Clips staged in the active episode, health readiness, templates, and JSON export.</div>
           <div class="help-tip"><b>Favorites:</b> Saved keepers decoupled from any episode until you assign them.</div>
-          <div class="help-tip"><b>Studio:</b> Unified 3-pane workspace — Clip Sequence, Preview Stage &amp; Timeline, Contextual Inspector.</div>
-          <div class="help-tip"><b>Audio Lab:</b> Standalone voiceover synthesis (local neural Filipino Male &amp; English), takes &amp; library.</div>
+          <div class="help-tip"><b>Studio:</b> Unified 3-pane NLE — Sequence, Stage &amp; Keyframe Timeline, Contextual Inspector, Production Notes &amp; Edit Presets.</div>
+          <div class="help-tip"><b>Audio Lab:</b> Local neural voices, Styles, Humanize controls, DSP chain, A/B Comparison, takes &amp; pronunciation rules.</div>
           <div class="help-tip"><b>Episodes &amp; Library:</b> Manage archived episodes, search every clip, and recover declined items.</div>
           <div class="help-tip"><b>Humor Brain:</b> Manage search rules, dialects, and submit style requests to the agent.</div>
         </div>
@@ -438,6 +439,6 @@
   <div id="batchBar" class="batch-bar hidden" role="region" aria-label="Batch Selection Actions"></div>
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="/app.js?v=15"></script>
+  <script type="module" src="/app.js?v=16"></script>
 </body>
 </html>
