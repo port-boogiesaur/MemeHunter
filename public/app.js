@@ -1237,6 +1237,8 @@ function openItemInStudio(item, sourceKind = 'queue') {
       ? '16:9'
       : userPrefs.lastAspect || 'orig';
   studioSelectedSplices = new Set();
+  studioPlayheadSec = 0;
+  studioActiveWmId = '';
   studioDraft = {
     item: normalizeItemForStudio(item),
     sourceKind,
@@ -1879,7 +1881,7 @@ function attachVideoClockIfAvailable() {
         if (knob) knob.style.left = `${pct}%`;
         if (fill) fill.style.width = `${pct}%`;
       }
-      updateStudioKeyframeStageLive(curTime);
+      if (!vid.paused && curTime > 0) updateStudioKeyframeStageLive(curTime);
       if (studioPreviewStopAt !== null && curTime >= studioPreviewStopAt && !vid.paused) {
         const stopAt = studioPreviewStopAt;
         studioPreviewStopAt = null;
@@ -1948,21 +1950,23 @@ function attachVideoClockIfAvailable() {
 
       const curTime = ytLiveState.time || 0;
       const totTime = ytLiveState.duration || 0;
+      const isYtPlaying = Boolean(ytPlayer && ytPlayerReady && ytPlayer.getPlayerState?.() === 1);
+      const displayTime = isYtPlaying || curTime > 0 ? curTime : studioPlayheadSec;
       if (!isScrubbingTimeline) {
         lbl.textContent =
           ytPlayerReady || ytLiveState.connected
-            ? `Playhead: ${formatClock(curTime)} / ${totTime ? formatClock(totTime) : '?:??'}`
-            : 'Loading player API...';
+            ? `Playhead: ${formatClock(displayTime)} / ${totTime ? formatClock(totTime) : '?:??'}`
+            : `Playhead: ${formatClock(displayTime)} / ${studioDraft?.item?.durationSec ? formatClock(studioDraft.item.durationSec) : '?:??'}`;
         if (head && studioDraft?.item) {
           const max = getStudioTimelineMax(studioDraft.item);
-          const pct = Math.min(100, (curTime / max) * 100).toFixed(2);
+          const pct = Math.min(100, (displayTime / max) * 100).toFixed(2);
           head.style.left = `${pct}%`;
           const knob = document.getElementById('studioTimelineKnob');
           const fill = document.getElementById('studioTimelineFill');
           if (knob) knob.style.left = `${pct}%`;
           if (fill) fill.style.width = `${pct}%`;
         }
-        updateStudioKeyframeStageLive(curTime);
+        if (isYtPlaying && curTime > 0) updateStudioKeyframeStageLive(curTime);
       }
     }, 250);
   }
@@ -2864,6 +2868,7 @@ document.getElementById('modeEnBtn').addEventListener('click', () => {
   langMode = 'en';
   studioDraft = null;
   localStorage.setItem('memehunter_lang_mode', 'en');
+  closeMobileSidebar();
   applyModeChrome();
   render();
   if (switched) showIntroOverlay();
@@ -2874,6 +2879,7 @@ document.getElementById('modePhBtn').addEventListener('click', () => {
   langMode = 'ph';
   studioDraft = null;
   localStorage.setItem('memehunter_lang_mode', 'ph');
+  closeMobileSidebar();
   applyModeChrome();
   render();
   if (switched) showIntroOverlay();

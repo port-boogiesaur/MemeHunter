@@ -128,7 +128,7 @@ export const DEFAULT_STUDIO_PRESETS = [
   },
 ];
 
-function normalizeWorkspace(raw) {
+export function normalizeWorkspace(raw) {
   const ws = raw && typeof raw === 'object' ? raw : {};
   const presets = Array.isArray(ws.presets) && ws.presets.length ? ws.presets : DEFAULT_PRESETS;
   const studioPresets = Array.isArray(ws.studioPresets) && ws.studioPresets.length ? ws.studioPresets : DEFAULT_STUDIO_PRESETS;
