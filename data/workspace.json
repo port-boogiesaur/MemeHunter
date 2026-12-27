@@ -176,6 +176,13 @@
   ],
   "activity": [
     {
+      "id": "act_my5dijbz_1e7a",
+      "text": "Saved audio \"Bro, **grabe** naman 'to. [pause:260ms]\" (Filipino Male)",
+      "kind": "audio",
+      "langMode": "ph",
+      "createdAt": "2026-12-27T04:54:00.287Z"
+    },
+    {
       "id": "act_my5aq101_uaa6",
       "text": "Saved audio \"Bro, **grabe** naman 'to. [pause:260ms]\" (Filipino Male)",
       "kind": "audio",
@@ -1664,30 +1671,30 @@
       {
         "id": "aud_my5apbsm_l9r",
         "title": "Bro, **grabe** naman 'to. [pause:260ms]",
-        "script": "Bro, **grabe** naman 'to. [pause:260ms] Akala ko seryoso na — yun pala random prank lang sa kanto.",
+        "script": "bro, ang lala mo",
         "voiceId": "filipino_male",
         "voiceName": "Filipino Male",
         "engine": "transformers-mms-tgl",
-        "style": "storyteller",
+        "style": "playful",
         "genSettings": {
-          "style": "storyteller",
+          "style": "playful",
           "humanize": {
-            "expressiveness": 72,
-            "prosodyVar": 70,
-            "pitchVar": 56,
-            "paceVar": 58,
-            "pauseNaturalness": 82,
-            "emphasis": 72,
+            "expressiveness": 62,
+            "prosodyVar": 58,
+            "pitchVar": 48,
+            "paceVar": 52,
+            "pauseNaturalness": 68,
+            "emphasis": 64,
             "breathMode": "natural",
             "_style": {
-              "id": "storyteller",
-              "label": "Storyteller",
-              "speedMult": 0.96,
-              "pauseMult": 1.18,
-              "pitchSpan": 1.1,
-              "energyVar": 0.85,
-              "empBoostDb": 2.6,
-              "note": "Reflective pauses & warm narrative arc"
+              "id": "playful",
+              "label": "Playful",
+              "speedMult": 1.06,
+              "pauseMult": 0.9,
+              "pitchSpan": 1.2,
+              "energyVar": 0.95,
+              "empBoostDb": 2.8,
+              "note": "Light upbeat inflections for reactions"
             }
           }
         },
@@ -1708,15 +1715,134 @@
         "pronunciations": [],
         "qualityMeta": {
           "model": "bernettorlando/mms-tts-tgl-ONNX-q8 (WASM q8)",
-          "style": "storyteller",
-          "speed": 0.96,
-          "genMs": 12737,
+          "style": "playful",
+          "speed": 1.06,
+          "genMs": 10136,
           "processingSummary": "Warm Studio Mic · 44.1kHz Stereo (-14.7 dBFS)",
-          "cachedState": "cached"
+          "cachedState": "fresh-loaded"
         },
-        "durationSec": 6.55,
-        "activeVersion": 2,
+        "durationSec": 1.24,
+        "activeVersion": 3,
         "versions": [
+          {
+            "version": 3,
+            "voiceId": "filipino_male",
+            "voiceName": "Filipino Male",
+            "engine": "transformers-mms-tgl",
+            "style": "playful",
+            "genSettings": {
+              "style": "playful",
+              "humanize": {
+                "expressiveness": 62,
+                "prosodyVar": 58,
+                "pitchVar": 48,
+                "paceVar": 52,
+                "pauseNaturalness": 68,
+                "emphasis": 64,
+                "breathMode": "natural",
+                "_style": {
+                  "id": "playful",
+                  "label": "Playful",
+                  "speedMult": 1.06,
+                  "pauseMult": 0.9,
+                  "pitchSpan": 1.2,
+                  "energyVar": 0.95,
+                  "empBoostDb": 2.8,
+                  "note": "Light upbeat inflections for reactions"
+                }
+              }
+            },
+            "postProcessing": {
+              "id": "warm_mic",
+              "name": "Warm Studio Mic",
+              "warmth": 42,
+              "presence": 26,
+              "air": 22,
+              "compression": 38,
+              "loudness": 74,
+              "deesser": 42,
+              "noiseCleanup": 50,
+              "reverb": 9,
+              "stereoWidth": 18,
+              "preset": "warm_mic"
+            },
+            "pronunciations": [
+              {
+                "word": "amoy",
+                "spoken": "ah moy"
+              },
+              {
+                "word": "ka",
+                "spoken": "kah"
+              },
+              {
+                "word": "putok",
+                "spoken": "puh tuk"
+              }
+            ],
+            "qualityMeta": {
+              "model": "bernettorlando/mms-tts-tgl-ONNX-q8 (WASM q8)",
+              "style": "playful",
+              "speed": 1.06,
+              "genMs": 10136,
+              "processingSummary": "Warm Studio Mic · 44.1kHz Stereo (-14.7 dBFS)",
+              "cachedState": "fresh-loaded"
+            },
+            "script": "bro, ang lala mo",
+            "durationSec": 1.24,
+            "blobKey": "aud_my5apbsm_l9r_v3",
+            "waveformPeaks": [
+              0.08,
+              0.2,
+              0.45,
+              0.61,
+              0.54,
+              0.54,
+              0.62,
+              0.56,
+              0.42,
+              0.14,
+              0.13,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.72,
+              0.86,
+              1,
+              0.99,
+              0.8,
+              0.82,
+              0.93,
+              0.98,
+              0.94,
+              0.86,
+              0.91,
+              0.83,
+              0.83,
+              0.79,
+              0.75,
+              0.8,
+              0.79,
+              0.82,
+              0.88,
+              0.65,
+              0.37,
+              0.19,
+              0.17,
+              0.09,
+              0.08,
+              0.08,
+              0.08,
+              0.08
+            ],
+            "createdAt": "2026-12-27T04:53:59.245Z"
+          },
           {
             "version": 2,
             "voiceId": "filipino_male",
@@ -1945,7 +2071,7 @@
         ],
         "tags": [],
         "createdAt": "2026-12-27T03:35:18.298Z",
-        "updatedAt": "2026-12-27T03:35:50.929Z"
+        "updatedAt": "2026-12-27T04:54:00.287Z"
       },
       {
         "id": "aud_my59be78_sat",
