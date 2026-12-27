@@ -645,8 +645,6 @@ function selectedPlatforms() {
 }
 
 // ---------------- INTRO & EPISODE GATE ----------------
-function hideIntroOverlay() {
-  introDismissed = true;
 let introUnmountedIframe = false;
 
 function hideIntroOverlay() {
