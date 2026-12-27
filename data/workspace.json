@@ -106,6 +106,13 @@
   ],
   "activity": [
     {
+      "id": "act_my59bn3p_un7z",
+      "text": "Saved audio \"test\" (Filipino Male)",
+      "kind": "audio",
+      "langMode": "ph",
+      "createdAt": "2026-12-27T02:56:40.117Z"
+    },
+    {
       "id": "act_my4ohe1p_d4ia",
       "text": "Deleted audio asset aud_my4og6o5_wje",
       "kind": "audio",
@@ -1541,7 +1548,83 @@
     ]
   },
   "audioLab": {
-    "assets": [],
+    "assets": [
+      {
+        "id": "aud_my59be78_sat",
+        "title": "test",
+        "script": "test",
+        "voiceId": "filipino_male",
+        "voiceName": "Filipino Male",
+        "engine": "transformers-mms-tgl",
+        "durationSec": 1,
+        "activeVersion": 1,
+        "versions": [
+          {
+            "version": 1,
+            "voiceId": "filipino_male",
+            "voiceName": "Filipino Male",
+            "engine": "transformers-mms-tgl",
+            "script": "test",
+            "durationSec": 1,
+            "blobKey": "aud_my59be78_sat_v1",
+            "waveformPeaks": [
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.23,
+              0.95,
+              1,
+              0.79,
+              0.64,
+              0.43,
+              0.39,
+              0.26,
+              0.16,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08
+            ],
+            "createdAt": "2026-12-27T02:56:39.302Z"
+          }
+        ],
+        "tags": [],
+        "createdAt": "2026-12-27T02:56:39.302Z",
+        "updatedAt": "2026-12-27T02:56:40.117Z"
+      }
+    ],
     "pronunciations": []
   }
 }
