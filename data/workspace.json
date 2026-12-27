@@ -104,7 +104,84 @@
       "builtin": true
     }
   ],
+  "studioPresets": [
+    {
+      "id": "st_preset_meme_fast",
+      "name": "Meme Fast",
+      "desc": "Fast viral pacing, smash cuts, light ducking, tight no-bar crop.",
+      "builtin": true,
+      "config": {
+        "pacing": "fast",
+        "transitionIntent": "smash_cut",
+        "duckingIntent": "light",
+        "playbackRate": 1.05,
+        "revealMode": "video_clip",
+        "captionStyle": "word_pop_bold",
+        "fxTags": [
+          "zoom_punch"
+        ],
+        "crop": {
+          "top": 8,
+          "bottom": 10,
+          "left": 0,
+          "right": 0
+        }
+      }
+    },
+    {
+      "id": "st_preset_clean_doc",
+      "name": "Clean Documentary",
+      "desc": "Measured pacing, smooth crossfade intent, medium ducking, natural full frame.",
+      "builtin": true,
+      "config": {
+        "pacing": "slow",
+        "transitionIntent": "crossfade",
+        "duckingIntent": "medium",
+        "playbackRate": 1,
+        "revealMode": "text_reveal",
+        "captionStyle": "clean_bottom_subtitle",
+        "fxTags": [],
+        "crop": {
+          "top": 0,
+          "bottom": 0,
+          "left": 0,
+          "right": 0
+        }
+      }
+    },
+    {
+      "id": "st_preset_reaction",
+      "name": "Reaction",
+      "desc": "Reaction hold timing, punch-in crop, cutaway reaction & match cut.",
+      "builtin": true,
+      "config": {
+        "pacing": "fast",
+        "transitionIntent": "match_cut",
+        "duckingIntent": "heavy",
+        "playbackRate": 1,
+        "revealMode": "split_screen_reaction",
+        "reactionCutaway": "elon_stare",
+        "captionStyle": "word_pop_bold",
+        "fxTags": [
+          "face_zoom_snap"
+        ],
+        "crop": {
+          "top": 6,
+          "bottom": 12,
+          "left": 6,
+          "right": 6
+        }
+      }
+    }
+  ],
   "activity": [
+    {
+      "id": "act_my5apc7a_n4hm",
+      "text": "Saved audio \"Bro, **grabe** naman 'to. [pause:260ms]\" (Filipino Male)",
+      "kind": "audio",
+      "langMode": "en",
+      "createdAt": "2026-12-27T03:35:18.790Z"
+    },
     {
       "id": "act_my59fnmz_mjoy",
       "text": "Saved audio \"test\" (Filipino Male)",
@@ -1577,6 +1654,173 @@
   },
   "audioLab": {
     "assets": [
+      {
+        "id": "aud_my5apbsm_l9r",
+        "title": "Bro, **grabe** naman 'to. [pause:260ms]",
+        "script": "Bro, **grabe** naman 'to. [pause:260ms] Akala ko seryoso na — yun pala random prank lang sa kanto.",
+        "voiceId": "filipino_male",
+        "voiceName": "Filipino Male",
+        "engine": "transformers-mms-tgl",
+        "style": "storyteller",
+        "genSettings": {
+          "style": "storyteller",
+          "humanize": {
+            "expressiveness": 72,
+            "prosodyVar": 70,
+            "pitchVar": 56,
+            "paceVar": 58,
+            "pauseNaturalness": 82,
+            "emphasis": 72,
+            "breathMode": "natural",
+            "_style": {
+              "id": "storyteller",
+              "label": "Storyteller",
+              "speedMult": 0.96,
+              "pauseMult": 1.18,
+              "pitchSpan": 1.1,
+              "energyVar": 0.85,
+              "empBoostDb": 2.6,
+              "note": "Reflective pauses & warm narrative arc"
+            }
+          }
+        },
+        "postProcessing": {
+          "id": "warm_mic",
+          "name": "Warm Studio Mic",
+          "warmth": 42,
+          "presence": 26,
+          "air": 22,
+          "compression": 38,
+          "loudness": 74,
+          "deesser": 42,
+          "noiseCleanup": 50,
+          "reverb": 9,
+          "stereoWidth": 18,
+          "preset": "warm_mic"
+        },
+        "pronunciations": [],
+        "qualityMeta": {
+          "model": "bernettorlando/mms-tts-tgl-ONNX-q8 (WASM q8)",
+          "style": "storyteller",
+          "speed": 0.96,
+          "genMs": 17180,
+          "processingSummary": "Warm Studio Mic · 44.1kHz Stereo (-14.7 dBFS)",
+          "cachedState": "fresh-loaded"
+        },
+        "durationSec": 6.46,
+        "activeVersion": 1,
+        "versions": [
+          {
+            "version": 1,
+            "voiceId": "filipino_male",
+            "voiceName": "Filipino Male",
+            "engine": "transformers-mms-tgl",
+            "style": "storyteller",
+            "genSettings": {
+              "style": "storyteller",
+              "humanize": {
+                "expressiveness": 72,
+                "prosodyVar": 70,
+                "pitchVar": 56,
+                "paceVar": 58,
+                "pauseNaturalness": 82,
+                "emphasis": 72,
+                "breathMode": "natural",
+                "_style": {
+                  "id": "storyteller",
+                  "label": "Storyteller",
+                  "speedMult": 0.96,
+                  "pauseMult": 1.18,
+                  "pitchSpan": 1.1,
+                  "energyVar": 0.85,
+                  "empBoostDb": 2.6,
+                  "note": "Reflective pauses & warm narrative arc"
+                }
+              }
+            },
+            "postProcessing": {
+              "id": "warm_mic",
+              "name": "Warm Studio Mic",
+              "warmth": 42,
+              "presence": 26,
+              "air": 22,
+              "compression": 38,
+              "loudness": 74,
+              "deesser": 42,
+              "noiseCleanup": 50,
+              "reverb": 9,
+              "stereoWidth": 18,
+              "preset": "warm_mic"
+            },
+            "pronunciations": [],
+            "qualityMeta": {
+              "model": "bernettorlando/mms-tts-tgl-ONNX-q8 (WASM q8)",
+              "style": "storyteller",
+              "speed": 0.96,
+              "genMs": 17180,
+              "processingSummary": "Warm Studio Mic · 44.1kHz Stereo (-14.7 dBFS)",
+              "cachedState": "fresh-loaded"
+            },
+            "script": "Bro, **grabe** naman 'to. [pause:260ms] Akala ko seryoso na — yun pala random prank lang sa kanto.",
+            "durationSec": 6.46,
+            "blobKey": "aud_my5apbsm_l9r_v1",
+            "waveformPeaks": [
+              0.7,
+              0.69,
+              0.22,
+              0.08,
+              0.29,
+              0.79,
+              0.89,
+              0.47,
+              0.85,
+              0.87,
+              0.73,
+              0.66,
+              0.15,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.5,
+              0.83,
+              0.97,
+              0.89,
+              0.88,
+              0.86,
+              0.72,
+              0.73,
+              0.71,
+              0.57,
+              0.34,
+              0.08,
+              0.08,
+              0.08,
+              1,
+              0.99,
+              0.95,
+              0.97,
+              0.9,
+              0.95,
+              0.98,
+              0.63,
+              0.83,
+              0.54,
+              0.91,
+              0.44,
+              0.76,
+              0.52,
+              0.56,
+              0.08
+            ],
+            "createdAt": "2026-12-27T03:35:18.298Z"
+          }
+        ],
+        "tags": [],
+        "createdAt": "2026-12-27T03:35:18.298Z",
+        "updatedAt": "2026-12-27T03:35:18.790Z"
+      },
       {
         "id": "aud_my59be78_sat",
         "title": "test",
