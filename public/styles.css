@@ -1233,13 +1233,19 @@ body.studio-focus .container { max-width: 1600px; padding: 12px; }
 .intro-overlay {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 300;
+  isolation: isolate;
   background: var(--bg);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
   transition: opacity 0.2s ease;
+}
+body:has(#introOverlay:not(.hidden)) .app-shell iframe,
+body:has(.modal-backdrop:not(.hidden)) .app-shell iframe {
+  visibility: hidden !important;
+  pointer-events: none;
 }
 .intro-overlay.leaving { opacity: 0; pointer-events: none; }
 .intro-stage { max-width: 600px; width: 100%; text-align: center; }
