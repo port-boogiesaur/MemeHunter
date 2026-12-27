@@ -647,14 +647,28 @@ function selectedPlatforms() {
 // ---------------- INTRO & EPISODE GATE ----------------
 function hideIntroOverlay() {
   introDismissed = true;
+let introUnmountedIframe = false;
+
+function hideIntroOverlay() {
+  introDismissed = true;
   document.body.classList.remove('intro-open');
   const ov = document.getElementById('introOverlay');
   ov.classList.add('leaving');
   setTimeout(() => ov.classList.add('hidden'), 320);
+  if (introUnmountedIframe) {
+    introUnmountedIframe = false;
+    render();
+  }
 }
 
 function showIntroOverlay() {
   introDismissed = false;
+  closeMobileSidebar();
+  const iframes = document.querySelectorAll('.app-shell iframe');
+  if (iframes.length) {
+    introUnmountedIframe = true;
+    iframes.forEach((f) => f.remove());
+  }
   document.body.classList.add('intro-open');
   renderIntroCard();
   const ov = document.getElementById('introOverlay');

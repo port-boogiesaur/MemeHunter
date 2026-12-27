@@ -1242,8 +1242,10 @@ body.studio-focus .container { max-width: 1600px; padding: 12px; }
   padding: 20px;
   transition: opacity 0.2s ease;
 }
+body.intro-open .app-shell iframe,
 body:has(#introOverlay:not(.hidden)) .app-shell iframe,
 body:has(.modal-backdrop:not(.hidden)) .app-shell iframe {
+  display: none !important;
   visibility: hidden !important;
   pointer-events: none;
 }
